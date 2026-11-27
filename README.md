@@ -58,6 +58,7 @@ cd frontend && npm install && npm run dev
 | 前端开发 | `cd frontend && npm run dev` |
 | 前端打包 | `cd frontend && npm run build` |
 | 接口文档 | 启动后访问 `http://localhost:8080/swagger-ui/index.html` |
+| **数据库自检** | 启动后访问 `http://localhost:8080/api/system/db-check`（返回 `connected:true` 且 `tableCount:14` 才算装好） |
 | 重置演示数据 | `mysql -uroot -p gym < db/demo_reset.sql` 后重跑 `db/seed.sql` |
 
 ## 五、文档索引
