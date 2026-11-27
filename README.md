@@ -68,7 +68,8 @@ cd frontend && npm install && npm run dev
 | [docs/00-小组整体计划.md](docs/00-小组整体计划.md) | 范围、分工、排期、规范（**先读这个**） |
 | [docs/01-环境搭建手册.md](docs/01-环境搭建手册.md) | 装机清单与冒烟测试 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 分支、提交、评审规则 |
-| docs/需求规格文档.docx 等 | 课程要求提交的四份正式文档（后续放入） |
+| [docs/课程文档/](docs/课程文档/README.md) | **四份课程正式文档** + 主笔分配 + docx 协作规则 |
+| [docs/参考资料/](docs/参考资料/) | 原始任务书（只读，不要改） |
 
 ## 六、⚠️ 红线
 

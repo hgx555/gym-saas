@@ -52,7 +52,23 @@ git push origin feature/xxx  # 晚上推
 
 ## 6. 文档协作
 
-- `.docx` 是二进制，**不能两人同时改**。要改之前在群里说一声"我在改 XX 文档"。
-- 正文先在 `docs/` 下的 Markdown 里写，最后统一灌进模板 docx。
+### 6.1 铁律：一份 docx 只有一个主笔
+
+`.docx` 是 zip 二进制，**Git 无法逐行合并**。两人先后改同一份，后推送的人会撞上
+`CONFLICT (content)`，只能二选一 —— 必然有一个人写的内容全丢。
+
+因此：
+
+1. **一份文档只有一个主笔**，名单见 [docs/课程文档/README.md](docs/课程文档/README.md)。非主笔不要直接改 docx。
+2. 改之前先 `git pull`，改完**立刻** commit + push，禁止攒一周再提交。
+3. 开改前在群里喊"我在改 XX 文档"，改完喊"改完了"。
+
+非主笔要把内容交给主笔，请写到 `docs/草稿/<文档名>-<代号>.md`（Markdown 能 diff、能合并、能 Review），由主笔粘进 docx。
+
+冲突处理步骤见 [docs/课程文档/README.md](docs/课程文档/README.md) 第五节。**冲突的修复成本是预防成本的十倍。**
+
+### 6.2 其他
+
 - 每周五打 tag 备份：`git tag v0.x && git push --tags`。
 - 视频、大图片不进 Git，放网盘，链接写进 README。
+- 提交信息按 `docs(需求规格): 补充 4.2 业务规则` 的格式写，一次提交只改一份文档。
