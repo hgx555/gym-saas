@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.java    text diff=java
+*.xml     text
+*.yml     text
+*.yaml    text
+*.md      text
+*.js      text
+*.vue     text
+*.sql     text
+*.py      text
+*.docx    binary
+*.doc     binary
+*.xlsx    binary
+*.pptx    binary
+*.pdf     binary
+*.png     binary
+*.jpg     binary
+*.mp4     binary

@@ -1,0 +1,47 @@
+# ---------- Java / Maven ----------
+backend/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# ---------- Node / 前端 ----------
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---------- IDE ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+.DS_Store
+Thumbs.db
+
+# ---------- 密钥与本地配置（绝对不许提交） ----------
+**/application-local.yml
+**/application-local.yaml
+**/application-prod.yml
+**/.env
+**/.env.*
+**/ak-sk.properties
+**/*.pem
+**/*.key
+
+# ---------- 日志与临时文件 ----------
+logs/
+*.log
+tmp/
+*.tmp
+~$*
+
+# ---------- 数据库本地备份 ----------
+db/backup/
+*.sql.gz

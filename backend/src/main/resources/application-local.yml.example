@@ -1,0 +1,13 @@
+# 复制本文件为 application-local.yml，填入自己的密码后使用。
+# application-local.yml 已被 .gitignore 忽略，不会进仓库，请放心填写。
+spring:
+  datasource:
+    username: root
+    password: "你的MySQL root密码"
+
+gym:
+  huawei:
+    ak: "你的AK"
+    sk: "你的SK"
+  obs:
+    bucket: "你的桶名"

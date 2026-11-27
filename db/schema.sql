@@ -1,0 +1,296 @@
+-- ============================================================
+-- 健身房 SaaS 管理系统 —— 数据库结构（MySQL 8.0）
+-- 字符集统一 utf8mb4；金额统一 DECIMAL(10,2)；时间统一 DATETIME
+--
+-- 执行：mysql -uroot -p < db/schema.sql
+--
+-- 说明：本文件覆盖"基础功能"所需核心表（14 张）。
+--      体测档案 / 附件 等拔尖功能表，待《概要设计》评审后追加。
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS gym
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_0900_ai_ci;
+
+USE gym;
+
+-- ------------------------------------------------------------
+-- 1. 门店（单店系统，仅一行，保留是为了后续扩展与报表）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS store (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,
+  name        VARCHAR(100) NOT NULL,
+  address     VARCHAR(200) DEFAULT NULL,
+  phone       VARCHAR(30)  DEFAULT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='门店';
+
+-- ------------------------------------------------------------
+-- 2. 系统用户与角色（会员/教练同时也有 business 表，这里只存登录态）
+--    role: MEMBER 会员 | COACH 教练 | RECEPTION 前台 | MANAGER 店长
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sys_user (
+  id            BIGINT       NOT NULL AUTO_INCREMENT,
+  username      VARCHAR(50)  NOT NULL,
+  password_hash VARCHAR(100) NOT NULL COMMENT 'BCrypt 哈希，严禁明文',
+  real_name     VARCHAR(50)  NOT NULL,
+  phone         VARCHAR(30)  DEFAULT NULL,
+  role          VARCHAR(20)  NOT NULL COMMENT 'MEMBER/COACH/RECEPTION/MANAGER',
+  status        TINYINT      NOT NULL DEFAULT 1 COMMENT '1 启用 0 停用',
+  deleted       TINYINT      NOT NULL DEFAULT 0,
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_username (username),
+  KEY idx_role (role)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登录用户';
+
+-- ------------------------------------------------------------
+-- 3. 业务参数配置（折扣、提成比例、系数、心率上限等，店长可改的部分放这里）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sys_config (
+  id           BIGINT       NOT NULL AUTO_INCREMENT,
+  config_key   VARCHAR(80)  NOT NULL,
+  config_value VARCHAR(200) NOT NULL,
+  remark       VARCHAR(200) DEFAULT NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_config_key (config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='业务参数';
+
+-- ------------------------------------------------------------
+-- 4. 卡类型（三种：期限卡 / 次卡 / 储值卡）
+--    category: PERIOD 期限卡 | COUNT 次卡 | VALUE 储值卡
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS card_type (
+  id            BIGINT        NOT NULL AUTO_INCREMENT,
+  code          VARCHAR(30)   NOT NULL,
+  name          VARCHAR(50)   NOT NULL,
+  category      VARCHAR(20)   NOT NULL COMMENT 'PERIOD/COUNT/VALUE',
+  price         DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '办卡/充值金额',
+  valid_days    INT           DEFAULT NULL COMMENT '期限卡：有效天数',
+  total_times   INT           DEFAULT NULL COMMENT '次卡：总次数',
+  discount_rate DECIMAL(4,2)  NOT NULL DEFAULT 1.00 COMMENT '折扣，0.8 表示八折',
+  single_price  DECIMAL(10,2) DEFAULT NULL COMMENT '储值卡：单次入场标价',
+  status        TINYINT       NOT NULL DEFAULT 1,
+  created_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_card_type_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='卡类型';
+
+-- ------------------------------------------------------------
+-- 5. 会员
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS member (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  member_no  VARCHAR(30) NOT NULL COMMENT '会员号',
+  name       VARCHAR(50) NOT NULL,
+  phone      VARCHAR(30) DEFAULT NULL,
+  gender     VARCHAR(10) DEFAULT NULL,
+  birthday   DATE        DEFAULT NULL,
+  remark     VARCHAR(200) DEFAULT NULL,
+  deleted    TINYINT     NOT NULL DEFAULT 0,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_member_no (member_no),
+  KEY idx_phone (phone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员';
+
+-- ------------------------------------------------------------
+-- 6. 会员卡（折扣在办卡时从 card_type 快照，之后改配置不影响老卡）
+--    status: ACTIVE 正常 | FROZEN 冻结中 | EXPIRED 已过期 | USED_UP 次数用尽
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS member_card (
+  id                  BIGINT        NOT NULL AUTO_INCREMENT,
+  card_no             VARCHAR(30)   NOT NULL,
+  member_id           BIGINT        NOT NULL,
+  card_type_id        BIGINT        NOT NULL,
+  category            VARCHAR(20)   NOT NULL COMMENT '冗余卡类型，便于查询',
+  status              VARCHAR(20)   NOT NULL DEFAULT 'ACTIVE',
+  start_date          DATE          NOT NULL,
+  expire_date         DATE          NOT NULL COMMENT '到期日（冻结会自动顺延）',
+  original_expire_date DATE         DEFAULT NULL COMMENT '首次办卡到期日，用于演示顺延',
+  remain_times        INT           DEFAULT NULL COMMENT '次卡剩余次数',
+  balance             DECIMAL(10,2) DEFAULT NULL COMMENT '储值卡余额',
+  discount_rate       DECIMAL(4,2)  NOT NULL DEFAULT 1.00 COMMENT '办卡时快照的折扣',
+  single_price        DECIMAL(10,2) DEFAULT NULL COMMENT '办卡时快照的单次标价',
+  version             INT           NOT NULL DEFAULT 0 COMMENT '乐观锁',
+  deleted             TINYINT       NOT NULL DEFAULT 0,
+  created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_card_no (card_no),
+  KEY idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员卡';
+
+-- ------------------------------------------------------------
+-- 7. 入场核销记录
+--    consume_type: TIMES 扣次 | BALANCE 扣余额 | UNLIMITED 期限卡不限次
+--    idempotency_key 唯一索引 === 同一次入场要么成功要么全不变（防重复提交）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS checkin_record (
+  id              BIGINT        NOT NULL AUTO_INCREMENT,
+  member_id       BIGINT        NOT NULL,
+  member_card_id  BIGINT        NOT NULL,
+  checkin_at      DATETIME      NOT NULL COMMENT '业务时间（走模拟时钟）',
+  consume_type    VARCHAR(20)   NOT NULL,
+  consume_amount  DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '扣款金额，扣次为 0',
+  times_before    INT           DEFAULT NULL,
+  times_after     INT           DEFAULT NULL,
+  balance_before  DECIMAL(10,2) DEFAULT NULL,
+  balance_after   DECIMAL(10,2) DEFAULT NULL,
+  operator_id     BIGINT        DEFAULT NULL COMMENT '前台用户 id',
+  idempotency_key VARCHAR(64)   NOT NULL,
+  created_at      DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_checkin_idem (idempotency_key),
+  KEY idx_member_time (member_id, checkin_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='入场核销';
+
+-- ------------------------------------------------------------
+-- 8. 教练
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS coach (
+  id          BIGINT        NOT NULL AUTO_INCREMENT,
+  user_id     BIGINT        DEFAULT NULL,
+  coach_no    VARCHAR(30)   NOT NULL,
+  name        VARCHAR(50)   NOT NULL,
+  level       VARCHAR(20)   NOT NULL COMMENT 'JUNIOR 初级 / SENIOR 高级',
+  hourly_fee  DECIMAL(10,2) NOT NULL COMMENT '课时费',
+  phone       VARCHAR(30)   DEFAULT NULL,
+  deleted     TINYINT       NOT NULL DEFAULT 0,
+  created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_coach_no (coach_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教练';
+
+-- ------------------------------------------------------------
+-- 9. 教练可约时段
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS coach_slot (
+  id         BIGINT      NOT NULL AUTO_INCREMENT,
+  coach_id   BIGINT      NOT NULL,
+  start_at   DATETIME    NOT NULL,
+  end_at     DATETIME    NOT NULL,
+  capacity   INT         NOT NULL DEFAULT 1,
+  booked     INT         NOT NULL DEFAULT 0,
+  status     VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED/FULL',
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_coach_start (coach_id, start_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='可约时段';
+
+-- ------------------------------------------------------------
+-- 10. 私教预约
+--     uk_slot_member 防止同一时段重复预约
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS booking (
+  id            BIGINT      NOT NULL AUTO_INCREMENT,
+  booking_no    VARCHAR(30) NOT NULL,
+  member_id     BIGINT      NOT NULL,
+  coach_id      BIGINT      NOT NULL,
+  slot_id       BIGINT      NOT NULL,
+  status        VARCHAR(20) NOT NULL DEFAULT 'BOOKED' COMMENT 'BOOKED/CANCELLED/COMPLETED/NO_SHOW',
+  class_start_at DATETIME   NOT NULL COMMENT '开课时间，用于判断 2 小时取消规则',
+  credits_used  INT         NOT NULL DEFAULT 1,
+  booked_at     DATETIME    NOT NULL,
+  cancelled_at  DATETIME    DEFAULT NULL,
+  cancel_note   VARCHAR(200) DEFAULT NULL,
+  created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_booking_no (booking_no),
+  UNIQUE KEY uk_slot_member (slot_id, member_id),
+  KEY idx_member_status (member_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='私教预约';
+
+-- ------------------------------------------------------------
+-- 11. 课时流水（只增不改，用来证明"课时只能随预约和按规定取消变化"）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS course_credit_ledger (
+  id            BIGINT      NOT NULL AUTO_INCREMENT,
+  member_id     BIGINT      NOT NULL,
+  booking_id    BIGINT      DEFAULT NULL,
+  change_amount INT         NOT NULL COMMENT '正数退回，负数消耗',
+  balance_after INT         NOT NULL,
+  reason        VARCHAR(30) NOT NULL COMMENT 'BOOKING/CANCEL_REFUND/ADMIN_GRANT',
+  remark        VARCHAR(200) DEFAULT NULL,
+  created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='课时流水';
+
+-- ------------------------------------------------------------
+-- 12. 冻结申请
+--     status: PENDING 待审 | APPROVED 已生效 | REJECTED 被拒
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS freeze_request (
+  id             BIGINT      NOT NULL AUTO_INCREMENT,
+  member_card_id BIGINT      NOT NULL,
+  member_id      BIGINT      NOT NULL,
+  start_date     DATE        NOT NULL,
+  end_date       DATE        NOT NULL,
+  days           INT         NOT NULL COMMENT '实际冻结天数，到期日按此顺延',
+  status         VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  reason         VARCHAR(200) DEFAULT NULL,
+  reject_reason  VARCHAR(200) DEFAULT NULL COMMENT '第4次申请被拒时记录原因',
+  applied_at     DATETIME    NOT NULL,
+  approved_by    BIGINT      DEFAULT NULL,
+  approved_at    DATETIME    DEFAULT NULL,
+  created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_card_date (member_card_id, start_date, end_date),
+  KEY idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='冻结申请';
+
+-- ------------------------------------------------------------
+-- 13. 提成（只增不改；需求规定"不得直接修改某一笔已经算出的提成"）
+--     type: SALE 销售提成 | TEACHING 上课提成
+--     cloud_trace_id 证明这笔钱是华为云函数算出来的
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS commission (
+  id             BIGINT        NOT NULL AUTO_INCREMENT,
+  coach_id       BIGINT        DEFAULT NULL COMMENT '销售提成为空',
+  type           VARCHAR(20)   NOT NULL COMMENT 'SALE/TEACHING',
+  base_amount    DECIMAL(10,2) NOT NULL COMMENT '售卡金额 或 课时费',
+  coefficient    DECIMAL(4,2)  NOT NULL DEFAULT 1.00,
+  sessions       INT           NOT NULL DEFAULT 0,
+  amount         DECIMAL(10,2) NOT NULL COMMENT '算出的提成',
+  period         VARCHAR(20)   NOT NULL COMMENT '归属月份 yyyy-MM',
+  booking_id     BIGINT        DEFAULT NULL,
+  member_card_id BIGINT        DEFAULT NULL,
+  source         VARCHAR(30)   NOT NULL DEFAULT 'HUAWEI_FUNCTIONGRAPH',
+  cloud_trace_id VARCHAR(64)   DEFAULT NULL,
+  created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_coach_period (coach_id, period, type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='提成（追加式）';
+
+-- ------------------------------------------------------------
+-- 14. 提醒（云端生成，同步落库；唯一索引保证重复触发不新增）
+--     biz_type: EXPIRY_15 到期前15日 | EXPIRY_7 到期前7日 | INACTIVE_30 连续30日未入场
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS biz_reminder (
+  id          BIGINT      NOT NULL AUTO_INCREMENT,
+  biz_type    VARCHAR(30) NOT NULL,
+  member_id   BIGINT      NOT NULL,
+  member_no   VARCHAR(30) NOT NULL,
+  remind_date DATE        NOT NULL,
+  content     VARCHAR(300) DEFAULT NULL,
+  handled     TINYINT     NOT NULL DEFAULT 0,
+  handle_by   BIGINT      DEFAULT NULL,
+  handle_at   DATETIME    DEFAULT NULL,
+  cloud_key   VARCHAR(200) DEFAULT NULL COMMENT 'OBS 对象键，作为幂等键',
+  created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_reminder (biz_type, member_no, remind_date),
+  KEY idx_date (remind_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='业务提醒';

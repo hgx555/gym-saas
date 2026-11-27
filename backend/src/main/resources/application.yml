@@ -1,0 +1,63 @@
+server:
+  port: 8080
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: gym-backend
+  # 本地敏感配置（数据库密码、AK/SK）放 application-local.yml，该文件不进仓库
+  config:
+    import: optional:classpath:application-local.yml
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/gym?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true
+    username: ${GYM_DB_USER:root}
+    password: ${GYM_DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 3000
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs
+
+# 业务配置：**模拟时钟**（需求硬性要求）
+gym:
+  clock:
+    mode: real                      # real | mock
+    fixed-datetime: 2026-12-01T09:00:00
+  huawei:
+    region: cn-north-4
+    # AK/SK 绝不写在这里，放 application-local.yml
+    function-commission: fn-commission
+    function-reminder: fn-reminder-daily
+  obs:
+    bucket: gym-saas-demo
+    signed-url-expire-seconds: 300
+
+logging:
+  level:
+    root: info
+    com.gym: debug

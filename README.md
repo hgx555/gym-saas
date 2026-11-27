@@ -1,0 +1,77 @@
+# 健身房 SaaS 管理系统 (gym-saas)
+
+> 软件工程导论 · 实验 14 ｜ 4 人小组 ｜ 2026 秋季
+
+单店健身房管理系统：会员卡（期限卡/次卡/储值卡）、私教预约与课时、销售与上课提成、会籍冻结与续费提醒、体测档案。
+**提成与提醒由华为云 FunctionGraph 函数工作流计算**，附件存华为云 OBS 并通过临时签名链接访问。
+
+---
+
+## 一、技术栈
+
+| 部分 | 技术 | 端口 | 负责人 |
+|---|---|---|---|
+| 前端 | Vue 3 + Vite + Element Plus + Axios | 5173 | C |
+| 后端 | Java 21 + Spring Boot 3.3 + MyBatis-Plus | 8080 | A / B |
+| 数据库 | MySQL 8.0（utf8mb4） | 3306 | A |
+| 云函数 | Python 3.10（FunctionGraph） | — | B |
+| 对象存储 | 华为云 OBS（私有桶 + 临时签名 URL） | — | B |
+
+## 二、目录结构
+
+```
+gym-saas/
+├─ docs/        # 文档：小组整体计划、环境手册、四份课程文档、AI 记录
+├─ backend/     # Spring Boot 工程
+├─ frontend/    # Vue 3 工程
+├─ cloudfn/     # 华为云函数（Python）
+├─ db/          # schema.sql / seed.sql / demo_reset.sql
+├─ scripts/     # 验收数据自动核对脚本
+└─ .github/     # PR 模板、Issue 模板
+```
+
+## 三、快速开始
+
+> 完整步骤见 [docs/01-环境搭建手册.md](docs/01-环境搭建手册.md)
+
+```bash
+# 1) 建库并初始化数据（先装好 MySQL 8，密码写进 backend/src/main/resources/application-local.yml）
+mysql -uroot -p < db/schema.sql
+mysql -uroot -p gym < db/seed.sql
+
+# 2) 启动后端（IDEA 里运行 GymApplication，或命令行）
+cd backend && mvn spring-boot:run
+
+# 3) 启动前端
+cd frontend && npm install && npm run dev
+```
+
+打开 http://localhost:5173 应看到「后端健康检查」页面，其中 `serverTime` 为后端返回的当前时间。
+
+## 四、常用命令
+
+| 目的 | 命令 |
+|---|---|
+| 后端编译 | `cd backend && mvn -q package` |
+| 后端启动 | `cd backend && mvn spring-boot:run` |
+| 前端安装依赖 | `cd frontend && npm install` |
+| 前端开发 | `cd frontend && npm run dev` |
+| 前端打包 | `cd frontend && npm run build` |
+| 接口文档 | 启动后访问 `http://localhost:8080/swagger-ui/index.html` |
+| 重置演示数据 | `mysql -uroot -p gym < db/demo_reset.sql` 后重跑 `db/seed.sql` |
+
+## 五、文档索引
+
+| 文件 | 说明 |
+|---|---|
+| [docs/00-小组整体计划.md](docs/00-小组整体计划.md) | 范围、分工、排期、规范（**先读这个**） |
+| [docs/01-环境搭建手册.md](docs/01-环境搭建手册.md) | 装机清单与冒烟测试 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 分支、提交、评审规则 |
+| docs/需求规格文档.docx 等 | 课程要求提交的四份正式文档（后续放入） |
+
+## 六、⚠️ 红线
+
+1. **AK/SK、数据库密码绝不提交**——只放 `application-local.yml`（已被忽略）。
+2. **不直接 push `main`**，一律走分支 + Pull Request。
+3. **文档同一时刻只有一个人编辑**（.docx 无法合并）。
+4. 金额一律 `BigDecimal` / `DECIMAL(10,2)`，保留两位小数；所有"当前时间"必须走 `TimeService`，禁止 `LocalDateTime.now()`。

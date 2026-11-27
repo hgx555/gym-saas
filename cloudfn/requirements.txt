@@ -1,0 +1,4 @@
+# 两个函数都只用 Python 标准库（decimal / json / uuid / datetime），
+# 因此在 FunctionGraph 上无需安装任何依赖，部署包小、冷启动快。
+# 若确实要加第三方库（如对接 OBS 的 esdk-obs-python），在这里写清楚并说明原因：
+# esdk-obs-python==3.23.5
