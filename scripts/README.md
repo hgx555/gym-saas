@@ -4,8 +4,18 @@
 
 | 脚本 | 作用 | 负责人 |
 |---|---|---|
+| `md2docx.py` | 把 `docs/` 下的 Markdown 渲染成带样式的 Word（封面/标题/表格/代码块），改完 md 重跑一次即可 | A |
 | `check_acceptance.py` | 读取 `acceptance_cases.csv`（10+ 组输入与预期输出），逐条调后端接口比对结果，输出通过/失败表 | D |
 | `export_reference.py` | 生成对照用的提成 Excel，验证「3 行、合计 360.00」 | B |
+
+## md2docx.py 用法
+
+```bash
+python scripts/md2docx.py docs/00-小组整体计划.md docs/00-小组整体计划.docx \
+  "健身房 SaaS 管理系统" "小组整体计划" "文档编号：PLAN-001" "版本：v1.1"
+```
+
+生成的是**快照**：改完 Markdown 必须重跑，否则 docx 还是旧的。
 
 ## 验收用例表格式（`acceptance_cases.csv`）
 
