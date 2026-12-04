@@ -1,0 +1,68 @@
+import { roleLabel } from '../utils/format'
+
+/**
+ * 侧边栏菜单配置。
+ *
+ * 设计原则：
+ * 1. 菜单只做“入口展示”，真正的权限拦截在 router.beforeEach；
+ * 2. 同一路由可以出现在多个角色分组里（例如体测、提醒），由 roles 控制；
+ * 3. 新增页面时，在这里加一行，再到 router/index.js 注册路由。
+ */
+export const MENU_GROUPS = [
+  {
+    title: '前台工作台',
+    roles: ['RECEPTION', 'MANAGER'],
+    items: [
+      { path: '/desk/checkin', title: '核销入场', roles: ['RECEPTION', 'MANAGER'] },
+      { path: '/desk/cards', title: '办卡', roles: ['RECEPTION', 'MANAGER'] },
+      // 店长的“提醒中心”放在店长工作台，避免同一菜单出现两次
+      { path: '/reminders', title: '提醒中心', roles: ['RECEPTION'] }
+    ]
+  },
+  {
+    title: '教练工作台',
+    roles: ['COACH'],
+    items: [
+      { path: '/coach/slots', title: '我的时段', roles: ['COACH'] },
+      { path: '/assessments', title: '体测档案', roles: ['COACH'] },
+      { path: '/manager/commissions', title: '我的提成', roles: ['COACH'] }
+    ]
+  },
+  {
+    title: '会员中心',
+    roles: ['MEMBER'],
+    items: [
+      { path: '/member/bookings', title: '预约课时', roles: ['MEMBER'] },
+      { path: '/member/freeze', title: '会籍冻结', roles: ['MEMBER'] },
+      { path: '/assessments', title: '我的体测', roles: ['MEMBER'] },
+      { path: '/reminders', title: '我的提醒', roles: ['MEMBER'] }
+    ]
+  },
+  {
+    title: '店长工作台',
+    roles: ['MANAGER'],
+    items: [
+      { path: '/manager/commissions', title: '工资预览', roles: ['MANAGER'] },
+      { path: '/manager/config', title: '参数配置', roles: ['MANAGER'] },
+      { path: '/manager/clock', title: '时间面板', roles: ['MANAGER'] },
+      { path: '/reminders', title: '提醒中心', roles: ['MANAGER'] },
+      { path: '/manager/audit', title: '审计日志', roles: ['MANAGER'] }
+    ]
+  }
+]
+
+/** 返回当前角色可见的菜单分组（空分组会被过滤掉） */
+export function menusForRole(role) {
+  return MENU_GROUPS
+    .filter((group) => group.roles.includes(role))
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.roles.includes(role))
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+/** 页面头部展示“当前角色”，方便演示时确认登录身份 */
+export function currentRoleText(role) {
+  return `当前身份：${roleLabel(role)}`
+}
