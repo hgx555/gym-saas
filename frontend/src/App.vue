@@ -1,38 +1,27 @@
 <template>
-  <el-container class="layout">
-    <el-header class="header">
-      <div class="brand">健身房 SaaS 管理系统</div>
-      <div class="hint">软件工程导论 · 实验 14</div>
-    </el-header>
-    <el-main>
-      <router-view />
-    </el-main>
-  </el-container>
+  <router-view />
 </template>
 
 <script setup>
-// 骨架阶段只有首页；后续由 C 同学按角色建路由与侧边栏
+/**
+ * 根组件只留 router-view。
+ * 登录页在 /login，业务页面统一由 MainLayout 包一层侧边栏与顶栏。
+ */
 </script>
 
 <style>
-body {
+html,
+body,
+#app {
+  height: 100%;
   margin: 0;
-  font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  font-family: 'Microsoft YaHei', 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
   background: #f5f7fa;
-}
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: #1f2d3d;
-  color: #fff;
-}
-.brand {
-  font-size: 18px;
-  font-weight: 600;
-}
-.hint {
-  font-size: 13px;
-  opacity: 0.7;
+  color: #303133;
 }
 </style>
