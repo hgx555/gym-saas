@@ -4,20 +4,21 @@
 
 入口：handler(event, context)
 
-入参二选一（也允许同时传，便于一次展示两项）：
+入参（v2 增加可选的费率/系数，缺省时仍用任务书规定值，向后兼容）：
 
   1) 销售提成
-     {"type": "SALES", "saleAmount": "1000.00"}
-     -> 销售提成 = 售卡金额 × 5%
+     {"type": "SALES", "saleAmount": "1000.00", "saleRate": "0.05"}
+     -> 销售提成 = 售卡金额 × saleRate（缺省 0.05）
 
   2) 上课提成
-     {"type": "TEACHING", "coachLevel": "SENIOR", "hourlyFee": "100.00", "sessions": 3}
+     {"type": "TEACHING", "coachLevel": "SENIOR", "hourlyFee": "100.00", "sessions": 3,
+      "coefficient": "1.2"}
      -> 上课提成 = 课时费 × 系数 × 节数
-        初级系数 1.0，高级系数 1.2
+        coefficient 显式传入时用它；否则按 coachLevel 取（JUNIOR 1.0 / SENIOR 1.2）
 
 出参：
-  {"salesCommission":"0.00", "teachingCommission":"360.00", "total":"360.00",
-   "traceId":"...", "calcAt":"2026-11-27T15:00:00", "detail":[...]}
+  {"ok": true, "salesCommission":"0.00", "teachingCommission":"360.00", "total":"360.00",
+   "traceId":"...", "calcAt":"2026-11-27T15:00:00", "detail":[...], "source":"HUAWEI_FUNCTIONGRAPH"}
 
 精度：全程 Decimal，四舍五入到分；对外一律字符串，避免浮点误差。
 """
@@ -27,7 +28,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 
-# ----------------------- 业务常量（与需求一致，改这里即可） -----------------------
+# ----------------------- 业务常量（任务书规定的缺省值） -----------------------
 SALES_RATE = Decimal("0.05")          # 销售提成比例 5%
 COEFFICIENT = {                       # 教练等级 -> 课时费系数
     "JUNIOR": Decimal("1.0"),
@@ -39,7 +40,7 @@ CENT = Decimal("0.01")
 def _dec(value, default="0"):
     """安全转 Decimal，空值/None 用默认值。"""
     if value is None or str(value).strip() == "":
-        return Decimal(default)
+        return Decimal(str(default))
     return Decimal(str(value))
 
 
@@ -52,29 +53,45 @@ def _calc_sales(event):
     amount = _dec(event.get("saleAmount"))
     if amount < 0:
         raise ValueError("售卡金额不能为负数")
-    commission = amount * SALES_RATE
+
+    # 店长可配置的费率，缺省 5%
+    rate = _dec(event.get("saleRate"), SALES_RATE)
+    if rate <= 0 or rate > 1:
+        raise ValueError("saleRate 必须在 (0, 1] 之间")
+
+    commission = amount * rate
     return _money(commission), {
-        "rule": "销售提成 = 售卡金额 × 5%",
+        "rule": "销售提成 = 售卡金额 × 销售费率",
         "saleAmount": _money(amount),
-        "rate": str(SALES_RATE),
+        "rate": str(rate),
         "result": _money(commission),
     }
 
 
 def _calc_teaching(event):
-    level = str(event.get("coachLevel", "JUNIOR")).upper()
-    if level not in COEFFICIENT:
-        raise ValueError("教练等级只能是 JUNIOR 或 SENIOR")
     hourly_fee = _dec(event.get("hourlyFee"))
     sessions = int(event.get("sessions") or 0)
     if hourly_fee < 0 or sessions < 0:
         raise ValueError("课时费与节数不能为负数")
-    coef = COEFFICIENT[level]
+
+    # 系数优先级：显式 coefficient > coachLevel 查表 > JUNIOR
+    if event.get("coefficient") is not None and str(event.get("coefficient")).strip() != "":
+        coef = _dec(event.get("coefficient"))
+        if coef <= 0:
+            raise ValueError("coefficient 必须大于 0")
+        level = str(event.get("coachLevel") or "CUSTOM").upper()
+    else:
+        level = str(event.get("coachLevel", "JUNIOR")).upper()
+        if level not in COEFFICIENT:
+            raise ValueError("教练等级只能是 JUNIOR 或 SENIOR，或直接传 coefficient")
+        coef = COEFFICIENT[level]
+
     commission = hourly_fee * coef * sessions
     return _money(commission), {
         "rule": "上课提成 = 课时费 × 系数 × 节数",
         "hourlyFee": _money(hourly_fee),
         "coefficient": str(coef),
+        "coachLevel": level,
         "sessions": sessions,
         "result": _money(commission),
     }
@@ -142,5 +159,6 @@ if __name__ == "__main__":
     print(handler({"type": "SALES", "saleAmount": "1000"}, None))
     print(handler({"type": "TEACHING", "coachLevel": "SENIOR",
                    "hourlyFee": "100", "sessions": 3}, None))
-    print(handler({"saleAmount": "1000", "coachLevel": "SENIOR",
-                   "hourlyFee": "100", "sessions": 3}, None))
+    print(handler({"type": "SALES", "saleAmount": "1000", "saleRate": "0.08"}, None))
+    print(handler({"type": "TEACHING", "hourlyFee": "100", "sessions": 3,
+                   "coefficient": "1.5"}, None))

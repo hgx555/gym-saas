@@ -88,6 +88,7 @@ CREATE TABLE IF NOT EXISTS card_type (
 CREATE TABLE IF NOT EXISTS member (
   id         BIGINT      NOT NULL AUTO_INCREMENT,
   member_no  VARCHAR(30) NOT NULL COMMENT '会员号',
+  user_id    BIGINT      DEFAULT NULL COMMENT '关联登录用户 sys_user.id；会员角色据此定位本人档案',
   name       VARCHAR(50) NOT NULL,
   phone      VARCHAR(30) DEFAULT NULL,
   gender     VARCHAR(10) DEFAULT NULL,
@@ -98,6 +99,7 @@ CREATE TABLE IF NOT EXISTS member (
   updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_member_no (member_no),
+  UNIQUE KEY uk_member_user (user_id),
   KEY idx_phone (phone)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员';
 
@@ -207,7 +209,10 @@ CREATE TABLE IF NOT EXISTS booking (
   updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_booking_no (booking_no),
-  UNIQUE KEY uk_slot_member (slot_id, member_id),
+  -- 注意：这里不能对 (slot_id, member_id) 建**唯一**索引。MySQL 唯一索引不区分状态，
+  -- 取消后的记录仍占用唯一键，会导致“取消后无法再次预约同一时段”。
+  -- 防重复预约改为：应用层按 status IN (BOOKED, COMPLETED) 判定 + 时段行的 booked 乐观更新串行化。
+  KEY idx_slot_member (slot_id, member_id),
   KEY idx_member_status (member_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='私教预约';
 
@@ -294,3 +299,49 @@ CREATE TABLE IF NOT EXISTS biz_reminder (
   UNIQUE KEY uk_reminder (biz_type, member_no, remind_date),
   KEY idx_date (remind_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='业务提醒';
+
+-- ------------------------------------------------------------
+-- 15~17. 拔尖功能：体测档案 / 附件 / 审计日志（UNIT-13，概设评审后追加）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS fitness_assessment (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  member_id BIGINT NOT NULL,
+  test_date DATE NOT NULL,
+  heart_rate INT NOT NULL COMMENT '30~220',
+  advice_text VARCHAR(500) DEFAULT NULL COMMENT '鐢熸垚鏃剁殑寤鸿鏂囨湰锛堝彲绌猴級',
+  advice_hr_snapshot INT DEFAULT NULL COMMENT '鐢熸垚寤鸿鏃剁殑蹇冪巼锛岀敤浜庡巻鍙叉爣娉?,
+  object_key VARCHAR(300) DEFAULT NULL COMMENT '闄勪欢瀵硅薄閿紙鍙┖锛?,
+  created_by BIGINT DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_member_date (member_id, test_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='浣撴祴妗ｆ';
+
+CREATE TABLE IF NOT EXISTS assessment_attachment (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  assessment_id BIGINT NOT NULL,
+  object_key VARCHAR(300) NOT NULL,
+  file_name VARCHAR(200) DEFAULT NULL,
+  size BIGINT DEFAULT NULL,
+  content_type VARCHAR(100) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_object_key (object_key),
+  KEY idx_assessment (assessment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='浣撴祴闄勪欢';
+
+CREATE TABLE IF NOT EXISTS sys_audit_log (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  actor_id BIGINT DEFAULT NULL,
+  actor_role VARCHAR(20) DEFAULT NULL,
+  action VARCHAR(50) NOT NULL,
+  object_type VARCHAR(50) DEFAULT NULL,
+  object_id BIGINT DEFAULT NULL,
+  before_json TEXT,
+  after_json TEXT,
+  trace_id VARCHAR(64) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_object (object_type, object_id),
+  KEY idx_actor (actor_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='瀹¤鏃ュ織';

@@ -1,0 +1,179 @@
+package com.gym.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.gym.common.BizException;
+import com.gym.config.TimeService;
+import com.gym.domain.CardPolicy;
+import com.gym.dto.CheckinResult;
+import com.gym.entity.CheckinRecord;
+import com.gym.entity.Member;
+import com.gym.entity.MemberCard;
+import com.gym.mapper.CheckinRecordMapper;
+import com.gym.mapper.MemberCardMapper;
+import com.gym.mapper.MemberMapper;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 入场核销（UNIT-07，REQ-F-002～006、REQ-QA-002/004）。
+ *
+ * 原子性：扣减与流水在同一事务；任一步失败全部回滚。
+ * 幂等：先按 Idempotency-Key 查流水，命中直接返回首次结果；并发靠 uk_checkin_idem 兜底。
+ * 并发：member_card.version 乐观锁条件更新。
+ */
+@Service
+public class CheckinService {
+
+    private final MemberCardMapper cardMapper;
+    private final CheckinRecordMapper recordMapper;
+    private final MemberMapper memberMapper;
+    private final TimeService timeService;
+    private final AuditService auditService;
+
+    public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
+                          MemberMapper memberMapper, TimeService timeService,
+                          AuditService auditService) {
+        this.cardMapper = cardMapper;
+        this.recordMapper = recordMapper;
+        this.memberMapper = memberMapper;
+        this.timeService = timeService;
+        this.auditService = auditService;
+    }
+
+    @Transactional
+    public CheckinResult checkIn(String cardNo, String idempotencyKey, Long operatorId) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new BizException(40000, "缺少幂等键（请求头 Idempotency-Key）");
+        }
+
+        CheckinRecord exist = recordMapper.selectOne(new QueryWrapper<CheckinRecord>()
+                .eq("idempotency_key", idempotencyKey).last("limit 1"));
+        if (exist != null) {
+            return toResult(exist, true);
+        }
+
+        MemberCard card = cardMapper.selectOne(new QueryWrapper<MemberCard>()
+                .eq("card_no", cardNo.trim()).last("limit 1"));
+        if (card == null) {
+            throw new BizException(40400, "卡号不存在");
+        }
+
+        LocalDate today = timeService.today();
+        LocalDateTime now = timeService.now();
+
+        if (!"ACTIVE".equals(card.getStatus())) {
+            throw new BizException(40900,
+                    "FROZEN".equals(card.getStatus()) ? "会籍冻结中，暂不能入场" : "卡状态异常，不能入场");
+        }
+        if (CardPolicy.isExpired(card, today)) {
+            throw new BizException(40900, "会籍已于 " + card.getExpireDate() + " 到期");
+        }
+
+        String consumeType;
+        BigDecimal amount = BigDecimal.ZERO.setScale(2);
+        Integer timesBefore = null;
+        Integer timesAfter = null;
+        BigDecimal balanceBefore = null;
+        BigDecimal balanceAfter = null;
+
+        switch (card.getCategory()) {
+            case CardPolicy.CATEGORY_COUNT -> {
+                if (!CardPolicy.hasTimes(card)) {
+                    throw new BizException(40900, "次数已用尽，请联系前台续卡");
+                }
+                consumeType = "TIMES";
+                timesBefore = card.getRemainTimes();
+                timesAfter = timesBefore - 1;
+            }
+            case CardPolicy.CATEGORY_VALUE -> {
+                BigDecimal cost = CardPolicy.valueCost(card);
+                BigDecimal balance = card.getBalance() == null ? BigDecimal.ZERO.setScale(2) : card.getBalance();
+                if (balance.compareTo(cost) < 0) {
+                    throw new BizException(40900, "余额不足（本次需 " + cost.toPlainString()
+                            + "，当前余额 " + balance.toPlainString() + "）");
+                }
+                consumeType = "BALANCE";
+                amount = cost;
+                balanceBefore = balance;
+                balanceAfter = balance.subtract(cost);
+            }
+            default -> consumeType = "UNLIMITED";
+        }
+
+        // 乐观锁：只有 version 未变才更新成功
+        UpdateWrapper<MemberCard> update = new UpdateWrapper<MemberCard>()
+                .eq("id", card.getId())
+                .eq("version", card.getVersion())
+                .setSql("version = version + 1");
+        if (timesAfter != null) {
+            update.set("remain_times", timesAfter);
+        }
+        if (balanceAfter != null) {
+            update.set("balance", balanceAfter);
+        }
+        int rows = cardMapper.update(null, update);
+        if (rows == 0) {
+            throw new BizException(40900, "该卡正在被其他操作修改，请重试");
+        }
+
+        CheckinRecord record = new CheckinRecord();
+        record.setMemberId(card.getMemberId());
+        record.setMemberCardId(card.getId());
+        record.setCheckinAt(now);
+        record.setConsumeType(consumeType);
+        record.setConsumeAmount(amount);
+        record.setTimesBefore(timesBefore);
+        record.setTimesAfter(timesAfter);
+        record.setBalanceBefore(balanceBefore);
+        record.setBalanceAfter(balanceAfter);
+        record.setOperatorId(operatorId);
+        record.setIdempotencyKey(idempotencyKey);
+
+        try {
+            recordMapper.insert(record);
+        } catch (DuplicateKeyException e) {
+            // 并发下同一幂等键被另一请求先写入：返回那一条，不再扣减
+            CheckinRecord first = recordMapper.selectOne(new QueryWrapper<CheckinRecord>()
+                    .eq("idempotency_key", idempotencyKey).last("limit 1"));
+            if (first != null) {
+                return toResult(first, true);
+            }
+            throw new BizException(40900, "重复提交，请重试");
+        }
+        auditService.record(operatorId, "CHECKIN", "checkin_record", record.getId(),
+                "cardNo=" + card.getCardNo() + ",type=" + consumeType + ",amount=" + amount.toPlainString());
+        return toResult(record, false);
+    }
+
+    public List<CheckinRecord> records(Long memberId) {        QueryWrapper<CheckinRecord> qw = new QueryWrapper<>();
+        if (memberId != null) {
+            qw.eq("member_id", memberId);
+        }
+        qw.orderByDesc("id").last("limit 50");
+        return recordMapper.selectList(qw);
+    }
+
+    private CheckinResult toResult(CheckinRecord record, boolean duplicated) {
+        MemberCard card = cardMapper.selectById(record.getMemberCardId());
+        Member member = memberMapper.selectById(record.getMemberId());
+
+        CheckinResult result = new CheckinResult();
+        result.setAllowed(true);
+        result.setReasonCode(null);
+        result.setConsumeAmount(record.getConsumeAmount());
+        result.setConsumeType(record.getConsumeType());
+        result.setCardNo(card == null ? null : card.getCardNo());
+        result.setMemberName(member == null ? null : member.getName());
+        result.setRemainTimes(record.getTimesAfter());
+        result.setBalance(record.getBalanceAfter());
+        result.setCheckinAt(record.getCheckinAt());
+        result.setDuplicated(duplicated);
+        return result;
+    }
+}
