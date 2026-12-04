@@ -101,13 +101,16 @@ public class ReminderService {
         return result;
     }
 
-    public List<BizReminder> list(String date, Boolean handled) {
+    public List<BizReminder> list(String date, Boolean handled, Long memberId) {
         QueryWrapper<BizReminder> qw = new QueryWrapper<>();
         if (date != null && !date.isBlank()) {
             qw.eq("remind_date", date);
         }
         if (handled != null) {
             qw.eq("handled", handled ? 1 : 0);
+        }
+        if (memberId != null) {
+            qw.eq("member_id", memberId);
         }
         qw.orderByDesc("remind_date").orderByDesc("id").last("limit 100");
         return reminderMapper.selectList(qw);

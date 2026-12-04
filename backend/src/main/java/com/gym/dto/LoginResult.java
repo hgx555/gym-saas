@@ -9,6 +9,10 @@ public class LoginResult {
     private String realName;
     private String role;
     private long expiresInMinutes;
+    /** 会员角色对应的会员档案 id（没有则 null） */
+    private Long memberId;
+    /** 教练角色对应的教练档案 id（没有则 null） */
+    private Long coachId;
 
     public LoginResult(String token, Long userId, String username, String realName, String role,
                        long expiresInMinutes) {
@@ -42,5 +46,21 @@ public class LoginResult {
 
     public long getExpiresInMinutes() {
         return expiresInMinutes;
+    }
+
+    public Long getMemberId() {
+        return memberId;
+    }
+
+    public void setMemberId(Long memberId) {
+        this.memberId = memberId;
+    }
+
+    public Long getCoachId() {
+        return coachId;
+    }
+
+    public void setCoachId(Long coachId) {
+        this.coachId = coachId;
     }
 }

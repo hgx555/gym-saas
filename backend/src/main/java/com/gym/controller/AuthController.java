@@ -30,13 +30,13 @@ public class AuthController {
         this.authService = authService;
     }
 
-    @Operation(summary = "登录，返回 JWT")
+    @Operation(summary = "登录，返回 JWT（含 memberId / coachId）")
     @PostMapping("/login")
     public R<LoginResult> login(@Valid @RequestBody LoginRequest req) {
         return R.ok(authService.login(req));
     }
 
-    @Operation(summary = "当前登录用户")
+    @Operation(summary = "当前登录用户（含 memberId / coachId，没有则为 null）")
     @GetMapping("/me")
     public R<Map<String, Object>> me(HttpServletRequest request) {
         Long userId = (Long) request.getAttribute(AuthInterceptor.ATTR_USER_ID);
@@ -46,6 +46,8 @@ public class AuthController {
         data.put("username", user.getUsername());
         data.put("realName", user.getRealName());
         data.put("role", user.getRole());
+        data.put("memberId", authService.memberIdOf(user.getId()));
+        data.put("coachId", authService.coachIdOf(user.getId()));
         return R.ok(data);
     }
 }
