@@ -1,30 +1,36 @@
 # -*- coding: utf-8 -*-
 """
-每日提醒函数（定时触发器 + 演示时手动触发）—— 骨架，由成员 B 补完。
+每日提醒函数（fn-reminder-daily）—— 定时触发 + 店长手动触发，同一入口、同一逻辑。
 
-需求要点：
-  1. 到期前第 15 日、第 7 日各生成一条续费提醒；
-  2. 连续 30 日无入场的会员，提醒前台；
-  3. 演示时可手动触发同一任务，结果应与定时运行一致；
-  4. 重复触发不得新增重复提醒  ->  靠"确定性对象键 + 已存在则跳过"实现幂等。
+入参（v2）：
+  {
+    "today": "2026-12-01",
+    "members": [
+      {"memberNo": "M0001", "expireDate": "2026-12-16", "lastCheckinDate": "2026-11-20"}
+    ],
+    "existingKeys": ["reminders/2026-12-01/M0001/EXPIRY_15.json"],
+    "traceId": "..."
+  }
 
-数据怎么来（云函数读不到本地 MySQL）：
-  后端把 {"members":[...]} 快照写到 OBS: snapshots/latest.json
-  定时触发时函数自己从 OBS 读；手动触发时也可以把快照放在 event 里（便于演示与联调）。
+出参：
+  {"ok": true, "today": "2026-12-01", "scannedMembers": 2,
+   "created": 1, "skipped": 1,
+   "keys": ["reminders/2026-12-01/M0001/EXPIRY_15.json"],
+   "traceId": "...", "source": "HUAWEI_FUNCTIONGRAPH"}
 
-提醒写到 OBS: reminders/<日期>/<会员号>/<类型>.json
-  例如 reminders/2026-12-16/M0001/EXPIRY_15.json
-  key 一旦存在就跳过，所以跑 10 次也只有 1 条。
+幂等（三层）：
+  1. existingKeys：后端把"库里今天已有的对象键"传进来，命中即 skipped（手动触发路径）；
+  2. OBS 对象键：若配置了 OBS_BUCKET，写之前先 headObject 判存（定时触发路径）；
+  3. 数据库唯一键 (biz_type, member_no, remind_date)：后端落库时兜底。
 
-TODO(B)：
-  - 接入 OBS SDK（esdk-obs-python）读快照、写提醒；
-  - 与后端 /api/reminders/sync 对接，把结果落库；
-  - 补单元测试：同一天跑两次，第二次 created=0。
+规则：
+  到期前第 15 日、第 7 日各一条；连续 30 日无入场一条。
 """
 
 import json
+import os
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 # 提醒类型
 EXPIRY_15 = "EXPIRY_15"
@@ -40,20 +46,22 @@ def build_reminders(members, today):
     """纯函数：给定会员快照和"今天"，返回应该生成的提醒列表。便于单元测试。"""
     result = []
     for m in members:
-        member_no = m["memberNo"]
+        member_no = m.get("memberNo")
+        if not member_no:
+            continue
 
-        # 1) 到期提醒：到期前第 15 天、第 7 天
         expire_date = m.get("expireDate")
         if expire_date:
             days_left = (_parse_date(expire_date) - today).days
             if days_left == 15:
                 result.append({"bizType": EXPIRY_15, "memberNo": member_no,
-                               "remindDate": today.isoformat(), "daysLeft": days_left})
+                               "remindDate": today.isoformat(), "daysLeft": days_left,
+                               "expireDate": expire_date})
             if days_left == 7:
                 result.append({"bizType": EXPIRY_7, "memberNo": member_no,
-                               "remindDate": today.isoformat(), "daysLeft": days_left})
+                               "remindDate": today.isoformat(), "daysLeft": days_left,
+                               "expireDate": expire_date})
 
-        # 2) 30 日未入场
         last_checkin = m.get("lastCheckinDate")
         if last_checkin:
             idle = (today - _parse_date(last_checkin)).days
@@ -64,9 +72,25 @@ def build_reminders(members, today):
 
 
 def object_key(reminder):
-    """确定性对象键 === 幂等键。同样的会员、同样的类型、同一天，key 必然相同。"""
+    """确定性对象键 === 幂等键。同会员、同类型、同一天，key 必然相同。"""
     return "reminders/{}/{}/{}.json".format(
         reminder["remindDate"], reminder["memberNo"], reminder["bizType"])
+
+
+def _obs_client():
+    """配置了 OBS 才返回客户端；否则返回 None（纯 event 模式）。"""
+    bucket = os.environ.get("OBS_BUCKET")
+    if not bucket:
+        return None
+    try:
+        from obs import ObsClient  # esdk-obs-python
+        return ObsClient(
+            access_key_id=os.environ.get("OBS_AK", ""),
+            secret_access_key=os.environ.get("OBS_SK", ""),
+            server=os.environ.get("OBS_ENDPOINT", "obs.cn-north-4.myhuaweicloud.com"),
+        )
+    except Exception:
+        return None
 
 
 def handler(event, context):
@@ -76,22 +100,39 @@ def handler(event, context):
         event = {}
 
     trace_id = str(event.get("traceId") or uuid.uuid4().hex[:16])
-    # 演示时可以指定"今天"，方便穿越到某个到期日
     today = _parse_date(event["today"]) if event.get("today") else date.today()
-
-    # TODO(B): 优先用 event 里的快照；否则从 OBS 读 snapshots/latest.json
     members = event.get("members") or []
+    existing = set(event.get("existingKeys") or [])
 
     reminders = build_reminders(members, today)
 
+    client = _obs_client()
+    bucket = os.environ.get("OBS_BUCKET")
+
     created = 0
     skipped = 0
-    written = []
+    keys = []
     for r in reminders:
         key = object_key(r)
-        # TODO(B): 换成 "if obs.exists(key): skipped++ ; else: obs.put(key, r); created++"
-        #          本地骨架阶段直接统计，方便跑通链路
-        written.append(key)
+        if key in existing:
+            skipped += 1
+            continue
+        if client is not None:
+            try:
+                exists = client.headObject(bucket, key).status < 300
+            except Exception:
+                exists = False
+            if exists:
+                skipped += 1
+                continue
+            try:
+                client.putObject(bucket, key,
+                                 json.dumps(r, ensure_ascii=False).encode("utf-8"),
+                                 headers={"ContentType": "application/json"})
+            except Exception:
+                # 写 OBS 失败时不阻塞，交给后端按唯一键兜底
+                pass
+        keys.append(key)
         created += 1
 
     return {
@@ -101,7 +142,7 @@ def handler(event, context):
         "scannedMembers": len(members),
         "created": created,
         "skipped": skipped,
-        "keys": written,
+        "keys": keys,
         "source": "HUAWEI_FUNCTIONGRAPH",
     }
 
@@ -109,6 +150,8 @@ def handler(event, context):
 if __name__ == "__main__":
     demo = [
         {"memberNo": "M0001", "expireDate": "2026-12-16", "lastCheckinDate": "2026-11-20"},
-        {"memberNo": "M0002", "expireDate": "2026-12-24", "lastCheckinDate": "2026-10-01"},
+        {"memberNo": "M0002", "expireDate": "2026-12-08", "lastCheckinDate": "2026-10-01"},
     ]
     print(handler({"today": "2026-12-01", "members": demo}, None))
+    print(handler({"today": "2026-12-01", "members": demo,
+                   "existingKeys": ["reminders/2026-12-01/M0002/EXPIRY_7.json"]}, None))

@@ -8,6 +8,10 @@ server:
 spring:
   application:
     name: gym-backend
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   # 本地敏感配置（数据库密码、AK/SK）放 application-local.yml，该文件不进仓库
   config:
     import: optional:classpath:application-local.yml
@@ -48,14 +52,26 @@ gym:
   clock:
     mode: real                      # real | mock
     fixed-datetime: 2026-12-01T09:00:00
+  jwt:
+    # 仅本地演示用；生产必须换成随机长串并放 application-local.yml
+    secret: gym-saas-demo-secret-key-please-change-32bytes
+    expire-minutes: 720
   huawei:
     region: cn-north-4
+    # project-id 与 AK/SK 放 application-local.yml（不进仓库）
+    project-id: ""
     # AK/SK 绝不写在这里，放 application-local.yml
     function-commission: fn-commission
     function-reminder: fn-reminder-daily
   obs:
     bucket: gym-saas-demo
     signed-url-expire-seconds: 300
+  # 附件存储：local（本地磁盘，默认）| obs（华为云对象存储）
+  storage:
+    type: local
+    local-dir: uploads
+    obs:
+      endpoint: obs.cn-north-4.myhuaweicloud.com
 
 logging:
   level:

@@ -22,6 +22,9 @@
     <!-- 依赖版本统一在此管理，升级只改这里 -->
     <mybatis-plus.version>3.5.7</mybatis-plus.version>
     <springdoc.version>2.6.0</springdoc.version>
+    <jjwt.version>0.12.6</jjwt.version>
+    <huaweicloud.sdk.version>3.1.99</huaweicloud.sdk.version>
+    <obs.sdk.version>3.26.9</obs.sdk.version>
   </properties>
 
   <dependencies>
@@ -66,11 +69,57 @@
       <optional>true</optional>
     </dependency>
 
+    <!-- 密码哈希 BCrypt（只取 crypto 模块，不上完整 Spring Security，见 ADR-04） -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+    </dependency>
+
+    <!-- JWT -->
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-api</artifactId>
+      <version>${jjwt.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-impl</artifactId>
+      <version>${jjwt.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-jackson</artifactId>
+      <version>${jjwt.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+
+    <!-- 华为云函数工作流（提成/提醒调用） -->
+    <dependency>
+      <groupId>com.huaweicloud.sdk</groupId>
+      <artifactId>huaweicloud-sdk-functiongraph</artifactId>
+      <version>${huaweicloud.sdk.version}</version>
+    </dependency>
+
+    <!-- 华为云 OBS（附件存储 + 临时签名 URL） -->
+    <dependency>
+      <groupId>com.huaweicloud</groupId>
+      <artifactId>esdk-obs-java</artifactId>
+      <version>${obs.sdk.version}</version>
+    </dependency>
+
     <!-- 测试 -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
       <scope>test</scope>
+    </dependency>
+
+    <!-- Lombok：只用于实体/DTO 的 getter/setter -->
+    <dependency>
+      <groupId>org.projectlombok</groupId>
+      <artifactId>lombok</artifactId>
+      <optional>true</optional>
     </dependency>
   </dependencies>
 

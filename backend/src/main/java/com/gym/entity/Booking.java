@@ -1,0 +1,42 @@
+package com.gym.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import java.time.LocalDateTime;
+import lombok.Data;
+
+/** 私教预约（表 booking）：uk(slot_id, member_id) 防重复预约。 */
+@Data
+@TableName("booking")
+public class Booking {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private String bookingNo;
+
+    private Long memberId;
+
+    private Long coachId;
+
+    private Long slotId;
+
+    /** BOOKED / CANCELLED / COMPLETED / NO_SHOW */
+    private String status;
+
+    /** 开课时间，2 小时取消规则的基准 */
+    private LocalDateTime classStartAt;
+
+    private Integer creditsUsed;
+
+    private LocalDateTime bookedAt;
+
+    private LocalDateTime cancelledAt;
+
+    private String cancelNote;
+
+    private LocalDateTime createdAt;
+
+    private LocalDateTime updatedAt;
+}

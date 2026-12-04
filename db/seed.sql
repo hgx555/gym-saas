@@ -31,16 +31,16 @@ VALUES
   ('C002', '王教练', 'SENIOR', 100.00)
 ON DUPLICATE KEY UPDATE level = VALUES(level), hourly_fee = VALUES(hourly_fee);
 
--- ---------- 4 条私教课时（可约时段） ----------
-INSERT INTO coach_slot (coach_id, start_at, end_at, capacity, booked, status)
-SELECT c.id, s.start_at, s.end_at, 1, 0, 'OPEN'
-FROM coach c
-JOIN (
-  SELECT 'C002' AS coach_no, '2026-12-01 10:00:00' AS start_at, '2026-12-01 11:00:00' AS end_at
-  UNION ALL SELECT 'C002', '2026-12-01 15:00:00', '2026-12-01 16:00:00'
-  UNION ALL SELECT 'C002', '2026-12-02 10:00:00', '2026-12-02 11:00:00'
-  UNION ALL SELECT 'C001', '2026-12-02 15:00:00', '2026-12-02 16:00:00'
-) s ON s.coach_no = c.coach_no;
+-- ---------- 4 条私教课时（可约时段），固定 id 便于演示与测试 ----------
+-- id=1 12-01 10:00（王 SENIOR）、id=2 12-01 15:00（王）、id=3 12-02 10:00（王）、id=4 12-02 15:00（李 JUNIOR）
+INSERT INTO coach_slot (id, coach_id, start_at, end_at, capacity, booked, status)
+SELECT 1, c.id, '2026-12-01 10:00:00', '2026-12-01 11:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C002'
+UNION ALL
+SELECT 2, c.id, '2026-12-01 15:00:00', '2026-12-01 16:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C002'
+UNION ALL
+SELECT 3, c.id, '2026-12-02 10:00:00', '2026-12-02 11:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C002'
+UNION ALL
+SELECT 4, c.id, '2026-12-02 15:00:00', '2026-12-02 16:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C001';
 
 -- ---------- 演示用会员 + 储值卡（折扣 0.8、单次标价 100 -> 扣款 80.00） ----------
 INSERT INTO member (member_no, name, phone, gender)
