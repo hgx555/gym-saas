@@ -30,6 +30,9 @@ export function registerAssessmentMocks(mock) {
       list = list.filter((a) => a.memberId === auth.user.memberId)
     } else if (query.memberId) {
       list = list.filter((a) => a.memberId === Number(query.memberId))
+    } else {
+      // 与后端 CurrentUserService.resolveMemberId 一致：员工必须指定会员
+      return fail(40000, '请指定 memberId')
     }
 
     list.sort((a, b) => b.id - a.id)

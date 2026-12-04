@@ -18,17 +18,6 @@
       description="会员只能查看本人体测档案；录入由教练或前台完成。"
     />
 
-    <!-- 后端列表接口待 shxtts 补：GET /api/assessments?memberId= -->
-    <el-alert
-      v-if="listUnavailable"
-      class="tip"
-      type="warning"
-      :closable="false"
-      show-icon
-      title="体测列表接口待后端补充"
-      description="后端 v1 目前只有详情/历史接口；GET /api/assessments?memberId= 已发给 shxtts。Mock 模式下列表可用。"
-    />
-
     <el-row :gutter="16">
       <el-col v-if="isStaff" :xs="24" :md="8">
         <el-card shadow="never">
@@ -94,6 +83,22 @@
               <el-button link type="primary" @click="loadAssessments">刷新</el-button>
             </div>
           </template>
+
+          <!-- 后端列表接口对员工要求显式 memberId；会员不传时返回本人 -->
+          <el-form v-if="isStaff" inline class="member-filter">
+            <el-form-item label="会员 ID">
+              <el-input-number
+                v-model="filterMemberId"
+                :min="1"
+                :controls="false"
+                style="width: 110px"
+                @change="loadAssessments"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" plain @click="loadAssessments">查询该会员</el-button>
+            </el-form-item>
+          </el-form>
 
           <el-table :data="assessments" size="small" stripe empty-text="暂无体测档案">
             <el-table-column label="体测日期" width="110">
@@ -194,9 +199,9 @@ const memberId = userStore.user?.memberId || null
 
 const assessments = ref([])
 const memberMap = ref({})
-const listUnavailable = ref(false)
 const submitting = ref(false)
 const uploadRef = ref(null)
+const filterMemberId = ref(1)
 
 const form = reactive({
   memberId: 1,
@@ -234,18 +239,17 @@ function onFileExceed() {
 }
 
 async function loadAssessments() {
-  listUnavailable.value = false
   try {
-    // 会员不传 memberId，后端按登录态取本人；staff 可传 memberId 过滤
-    const params = isStaff ? {} : memberId ? { memberId } : {}
+    // 会员不传 memberId，后端按登录态取本人；员工必须传 memberId
+    const params = isStaff
+      ? { memberId: filterMemberId.value }
+      : memberId
+        ? { memberId }
+        : {}
     const page = await listAssessments(params)
     assessments.value = page.items || []
   } catch (e) {
     assessments.value = []
-    // 后端尚未提供列表接口时，404 会走到这里；给页面一个明确说明
-    if (e?.code === 40400 || e?.status === 404 || e?.response?.status === 404) {
-      listUnavailable.value = true
-    }
   }
 }
 
@@ -278,6 +282,7 @@ async function submit() {
     ElMessage.success(data.adviceText ? '已录入，并生成建议' : '已录入，无需生成建议')
     selectedFile.value = null
     uploadRef.value?.clearFiles()
+    filterMemberId.value = form.memberId
     await loadAssessments()
   } finally {
     submitting.value = false
@@ -342,6 +347,9 @@ onMounted(() => {
   font-size: 12px;
   color: #909399;
   margin-top: 6px;
+}
+.member-filter {
+  margin-bottom: 6px;
 }
 .card-header {
   display: flex;

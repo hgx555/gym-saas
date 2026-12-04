@@ -4,11 +4,11 @@ import request from './request'
  * 认证接口（已对齐后端 v1）。
  *
  * 后端 LoginResult 是扁平结构：
- *   { token, userId, username, realName, role, expiresInMinutes }
+ *   { token, userId, username, realName, role, expiresInMinutes,
+ *     memberId, coachId }
  * 前端 store 需要 { token, user }，所以在这里做一次归一化。
  *
- * 后端暂未在 /auth/me 返回 memberId/coachId；如果 shxtts 补了，
- * 这里会自动带上，没有就是 null。
+ * /auth/me 也返回同样的 userId/memberId/coachId 字段。
  */
 function normalizeUser(raw) {
   return {

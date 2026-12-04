@@ -50,13 +50,13 @@
             description="Mock/演示时间固定在 2026-12-01 09:00，建议发布 2026-12-01 12:00 之后的时段。"
           />
           <el-alert
-            v-if="!userStore.user?.coachId"
+            v-if="!coachId"
             class="tip"
             type="warning"
             :closable="false"
             show-icon
-            title="coachId 来自演示映射"
-            description="后端 /auth/me 暂未返回 coachId，这里按 seed 的王教练 id=2 作为 fallback；shxtts 补上后会自动使用真实值。"
+            title="当前账号未绑定教练档案"
+            description="后端 /auth/me 已返回 coachId；如果为空，请让店长在 coach.user_id 中绑定后再试。"
           />
         </el-card>
       </el-col>
@@ -162,8 +162,8 @@ import {
 } from '../../utils/format'
 
 const userStore = useUserStore()
-// 后端 /auth/me 尚未返回 coachId；演示账号 coach 绑定的是 seed 的王教练 id=2
-const coachId = computed(() => userStore.user?.coachId || 2)
+// 后端 v1 已通过 /auth/me 返回 coachId；没有绑定档案时为空
+const coachId = computed(() => userStore.user?.coachId || null)
 
 const slots = ref([])
 const bookings = ref([])
@@ -191,6 +191,10 @@ function bookingStatusType(status) {
 }
 
 async function loadSlots() {
+  if (!coachId.value) {
+    slots.value = []
+    return
+  }
   try {
     const page = await listSlots({ coachId: coachId.value })
     slots.value = page.items || []
@@ -210,6 +214,10 @@ async function loadBookings() {
 }
 
 async function create() {
+  if (!coachId.value) {
+    ElMessage.warning('当前账号未绑定教练档案，不能发布时段')
+    return
+  }
   if (!form.startAt || !form.endAt) {
     ElMessage.warning('请选择开始与结束时间')
     return

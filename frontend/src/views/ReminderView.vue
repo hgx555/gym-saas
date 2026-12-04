@@ -16,16 +16,6 @@
       </template>
     </PageHeader>
 
-    <el-alert
-      v-if="memberPermissionGap"
-      class="tip"
-      type="warning"
-      :closable="false"
-      show-icon
-      title="会员提醒权限待后端补充"
-      description="后端 GET /api/reminders 目前只允许前台/店长；允许 MEMBER 并按本人过滤的改动已发给 shxtts。Mock 模式下列表可用。"
-    />
-
     <el-card shadow="never" class="filter-card">
       <el-form inline>
         <el-form-item label="提醒日期">
@@ -111,12 +101,10 @@ import { reminderTypeLabel } from '../utils/format'
 
 const userStore = useUserStore()
 const isManager = userStore.role === 'MANAGER'
-const isMember = userStore.role === 'MEMBER'
 const canHandle = computed(() => ['RECEPTION', 'MANAGER'].includes(userStore.role))
 
 const reminders = ref([])
 const running = ref(false)
-const memberPermissionGap = ref(false)
 const filters = reactive({
   date: '',
   type: '',
@@ -124,7 +112,6 @@ const filters = reactive({
 })
 
 async function load() {
-  memberPermissionGap.value = false
   const params = {}
   if (filters.date) params.date = filters.date
   if (filters.handled !== '') params.handled = filters.handled
@@ -137,9 +124,6 @@ async function load() {
     reminders.value = items
   } catch (e) {
     reminders.value = []
-    if (isMember && e?.code === 40300) {
-      memberPermissionGap.value = true
-    }
   }
 }
 
@@ -176,9 +160,6 @@ onMounted(load)
 
 <style scoped>
 .filter-card {
-  margin-bottom: 16px;
-}
-.tip {
   margin-bottom: 16px;
 }
 .card-header {

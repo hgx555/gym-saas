@@ -24,7 +24,8 @@ export function registerSystemMocks(mock) {
   })
 
   mock.onGet('/admin/clock').reply((config) => {
-    const auth = requireRole(config, ['MANAGER'])
+    // 后端 v1 已把“读时钟”对全角色开放，只有 PUT 仍限店长
+    const auth = requireRole(config, [])
     if (auth.error) return auth.error
     return ok(clockSnapshot())
   })
