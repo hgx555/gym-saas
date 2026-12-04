@@ -57,6 +57,15 @@ public class AssessmentController {
         return R.ok(assessmentService.revise(id, heartRate, operatorId));
     }
 
+    @Operation(summary = "体测列表（会员不传 memberId 时返回本人）")
+    @GetMapping
+    @RequireRole({"COACH", "RECEPTION", "MANAGER", "MEMBER"})
+    public R<List<FitnessAssessment>> list(@RequestParam(required = false) Long memberId,
+                                           HttpServletRequest request) {
+        Long target = currentUser.resolveMemberId(request, memberId);
+        return R.ok(assessmentService.listByMember(target));
+    }
+
     @Operation(summary = "档案详情（含附件元数据）")
     @GetMapping("/{id}")
     public R<Map<String, Object>> detail(@PathVariable Long id, HttpServletRequest request) {

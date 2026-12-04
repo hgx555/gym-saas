@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "02-模拟时钟")
 @RestController
 @RequestMapping("/api/admin/clock")
-@RequireRole({"MANAGER"})
 public class ClockController {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -45,8 +44,9 @@ public class ClockController {
         return R.ok(snapshot());
     }
 
-    @Operation(summary = "切换 real / mock 并设置固定时间")
+    @Operation(summary = "切换 real / mock 并设置固定时间（仅店长）")
     @PutMapping
+    @RequireRole({"MANAGER"})
     public R<Map<String, Object>> switchClock(@RequestBody ClockUpdateRequest req, HttpServletRequest request) {
         String before = timeService.modeName() + "/" + snapshot().get("currentTime");
         timeService.switchTo(req.getMode(), req.getFixedDatetime());

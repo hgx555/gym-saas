@@ -123,6 +123,14 @@ public class AssessmentService {
                 .orderByAsc("id"));
     }
 
+    /** 某会员的体测列表（PAGE-07 列表页）。 */
+    public List<FitnessAssessment> listByMember(Long memberId) {
+        return assessmentMapper.selectList(new QueryWrapper<FitnessAssessment>()
+                .eq("member_id", memberId)
+                .orderByDesc("test_date").orderByDesc("id")
+                .last("limit 100"));
+    }
+
     /** 取附件签名链接：校验归属（会员只能取本人档案的附件）。 */
     public Map<String, Object> signedUrl(Long assessmentId, Long actorMemberId, Integer expireSeconds) {
         FitnessAssessment assessment = require(assessmentId);

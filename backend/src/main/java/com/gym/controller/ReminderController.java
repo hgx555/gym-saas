@@ -4,6 +4,7 @@ import com.gym.annotation.RequireRole;
 import com.gym.common.R;
 import com.gym.entity.BizReminder;
 import com.gym.interceptor.AuthInterceptor;
+import com.gym.service.CurrentUserService;
 import com.gym.service.ReminderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReminderController {
 
     private final ReminderService reminderService;
+    private final CurrentUserService currentUser;
 
-    public ReminderController(ReminderService reminderService) {
+    public ReminderController(ReminderService reminderService, CurrentUserService currentUser) {
         this.reminderService = reminderService;
+        this.currentUser = currentUser;
     }
 
     @Operation(summary = "手动触发每日提醒（仅店长；与定时触发同一入口）")
@@ -38,12 +41,14 @@ public class ReminderController {
         return R.ok(reminderService.run(operatorId));
     }
 
-    @Operation(summary = "提醒列表")
+    @Operation(summary = "提醒列表（会员只看本人，前台/店长看全部）")
     @GetMapping
-    @RequireRole({"RECEPTION", "MANAGER"})
+    @RequireRole({"RECEPTION", "MANAGER", "MEMBER"})
     public R<List<BizReminder>> list(@RequestParam(required = false) String date,
-                                     @RequestParam(required = false) Boolean handled) {
-        return R.ok(reminderService.list(date, handled));
+                                     @RequestParam(required = false) Boolean handled,
+                                     HttpServletRequest request) {
+        Long memberId = currentUser.memberIdOrNull(request);
+        return R.ok(reminderService.list(date, handled, memberId));
     }
 
     @Operation(summary = "标记已处理")
