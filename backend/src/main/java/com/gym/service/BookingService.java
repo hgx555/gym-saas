@@ -158,10 +158,14 @@ public class BookingService {
     }
 
     @Transactional
-    public Booking complete(Long bookingId) {
+    public Booking complete(Long bookingId, Long actorCoachId) {
         Booking booking = bookingMapper.selectById(bookingId);
         if (booking == null) {
             throw new BizException(40400, "预约不存在");
+        }
+        // 归属校验：教练只能确认自己的课（店长不受限，actorCoachId 为 null）
+        if (actorCoachId != null && !actorCoachId.equals(booking.getCoachId())) {
+            throw new BizException(40300, "只能确认自己的课程");
         }
         int rows = bookingMapper.update(null, new UpdateWrapper<Booking>()
                 .eq("id", bookingId)

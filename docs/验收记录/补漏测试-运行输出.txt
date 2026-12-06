@@ -1,0 +1,202 @@
+
+=== 1. 前端 38 个接口契约冒烟 ===
+[PASS] C-01         GET /auth/me
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-02         GET /health
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-03         GET /admin/clock
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-04         GET /admin/config
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-05         GET /admin/audit-logs
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-06         GET /members
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-07         GET /members/{id}
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-08         GET /cards/types
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-09         GET /cards?memberId=
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-10         GET /cards/{cardNo}
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-11         GET /slots
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-12         GET /bookings
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-13         GET /credits
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-14         GET /credits/ledger
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-15         GET /checkin/records
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-16         GET /freezes
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-17         GET /assessments（本人）
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-18         GET /reminders
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-19         GET /commissions/preview
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-20         POST /members
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-21         POST /cards（30 次卡）
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-22         POST /checkin（MK0001）
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-23         POST /bookings
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-24         POST /bookings/{id}/cancel
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-25         POST /slots
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-26         DELETE /slots/{id}
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-27         POST /freezes
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-28         POST /assessments（multipart）
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-29         GET /assessments/{id}
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-30         GET /assessments/{id}/history
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-31         GET /assessments/{id}/attachment-url
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-32         PUT /assessments/{id}/heart-rate
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-33         PUT /admin/config
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-34         PUT /admin/clock
+        期望: code=0
+        实际: http=200 code=0 msg=ok
+[PASS] C-35         GET /commissions/export（CSV）
+        期望: HTTP 200 + text/csv
+        实际: http=200 ctype=text/csv;charset=UTF-8
+[PASS] C-36         POST /reminders/run
+        期望: 0（已配 AK/SK）或 50002（未配，环境未就绪）
+        实际: code=50002 msg=未配置华为云 AK/SK 或 project-id（backend/src/main/resources/applica
+[PASS] C-37         PUT /reminders/{id}/handled
+        期望: 有提醒数据时执行
+        实际: 没有提醒数据（AK/SK 未配置时正常），跳过
+
+=== 2. IDOR 越权扫描 ===
+[PASS] I-01         会员读他人档案 GET /members/2
+        期望: 40300
+        实际: code=40300 msg=无权查看他人的会员档案
+[PASS] I-02         会员传 memberId=2 查卡
+        期望: code=0 且只返回本人卡
+        实际: code=0 条数=1
+[PASS] I-03         会员传 memberId=2 查课时
+        期望: code=0 且 memberId=本人
+        实际: code=0 memberId=1
+[PASS] I-04         会员传 memberId=2 查预约
+        期望: code=0 且全是本人
+        实际: code=0 条数=1
+[PASS] I-05         会员传 memberId=2 查体测
+        期望: code=0 且全是本人
+        实际: code=0 条数=2
+[PASS] I-06         会员读他人体测详情
+        期望: 40300
+        实际: code=40300 msg=无权查看他人的体测档案
+[PASS] I-07         会员读他人体测历史
+        期望: 40300
+        实际: code=40300 msg=无权查看他人的体测档案
+[PASS] I-08         会员取他人附件链接
+        期望: 40300
+        实际: code=40300 msg=无权访问他人的体测附件
+[PASS] I-09         会员取消他人预约
+        期望: 40300
+        实际: code=40300 msg=无权取消他人的预约
+[PASS] I-10         会员给他人卡申请冻结
+        期望: 40300
+        实际: code=40300 msg=只能为本人会员卡申请冻结
+[PASS] I-11         会员查他人卡的冻结历史
+        期望: 40300
+        实际: code=40300 msg=无权查看他人的冻结记录
+[PASS] I-12         会员调审计日志
+        期望: 40300
+        实际: code=40300 msg=无权限访问该功能
+[PASS] I-13         会员调工资预览
+        期望: 40300
+        实际: code=40300 msg=无权限访问该功能
+[PASS] I-14         教练确认他人课程（回归）
+        期望: 40300
+        实际: code=40300 msg=只能确认自己的课程
+
+=== 3. 并发（乐观锁/唯一键） ===
+[PASS] K-01         同卡同幂等键并发 2 次核销
+        期望: 流水恰好 1 条（第二次 duplicated=true 或 40900）
+        实际: 两次返回 code=[0, 40900]，库中该 key 流水=1 条
+[PASS] K-02         次卡只剩 1 次时并发核销 2 次
+        期望: 只成功 1 次，剩余 0（乐观锁挡住另一次）
+        实际: 成功 1 次，剩余次数=0，code=[40900, 0]
+[PASS] K-03         容量 1 的时段并发预约 2 次
+        期望: 只成功 1 次，booked=1
+        实际: 成功 1 次，booked=1，code=[40900, 0]
+
+=== 4. 边界值（金额/日期/次数） ===
+[PASS] B-01         折扣四舍五入 99.99×0.85
+        期望: 84.99（HALF_UP 到分）
+        实际: 扣款=84.99
+[PASS] B-02         余额恰好等于一次消费
+        期望: code=0 且余额归零
+        实际: code=0 余额=0.0
+[PASS] B-03         余额差 1 分被拒
+        期望: 40900 余额不足
+        实际: code=40900 msg=余额不足（本次需 84.99，当前余额 84.98）
+[PASS] B-04         到期日当天仍放行
+        期望: code=0（当天可用，次日失效）
+        实际: code=0 msg=ok
+[PASS] B-05         已过期一天被拒
+        期望: 40900 会籍已到期
+        实际: code=40900 msg=会籍已于 2026-11-30 到期
+[PASS] B-06         次卡最后 1 次用尽后拒绝
+        期望: 第一次成功、剩余 0、第二次 40900
+        实际: 第一次 code=0 剩余=0，第二次 code=40900
+[PASS] B-07         跨年冻结 10 天（12-31 ~ 01-09）
+        期望: days=10，newExpireDate=2027-01-10
+        实际: days=10 old=2026-12-31 new=2027-01-10
+[PASS] B-08-30      心率边界 30 合法
+        期望: code=0
+        实际: code=0
+[PASS] B-08-220     心率边界 220 合法
+        期望: code=0
+        实际: code=0
+
+==========================================================================
+共 63 项：通过 63 / 失败 0
+
+明细已写入 C:\Users\Lenovo\Desktop\软工作业\shiyan\gym-saas-main\docs\验收记录\补漏测试-明细.md

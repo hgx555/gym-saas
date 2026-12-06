@@ -1,0 +1,10 @@
+{
+  "today": "2026-12-01",
+  "members": [
+    { "memberNo": "M0001", "expireDate": "2026-12-31", "lastCheckinDate": "2026-10-20" },
+    { "memberNo": "M0002", "expireDate": "2026-12-16", "lastCheckinDate": "2026-11-30" },
+    { "memberNo": "M0003", "expireDate": "2026-12-08", "lastCheckinDate": "2026-11-30" }
+  ],
+  "existingKeys": [],
+  "traceId": "console-test-reminder"
+}

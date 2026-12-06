@@ -1,12 +1,15 @@
 package com.gym.controller;
 
 import com.gym.annotation.RequireRole;
+import com.gym.common.BizException;
 import com.gym.common.R;
 import com.gym.dto.SlotPublishRequest;
 import com.gym.entity.CoachSlot;
+import com.gym.service.CurrentUserService;
 import com.gym.service.SlotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -25,22 +28,37 @@ import org.springframework.web.bind.annotation.RestController;
 public class SlotController {
 
     private final SlotService slotService;
+    private final CurrentUserService currentUser;
 
-    public SlotController(SlotService slotService) {
+    public SlotController(SlotService slotService, CurrentUserService currentUser) {
         this.slotService = slotService;
+        this.currentUser = currentUser;
     }
 
-    @Operation(summary = "发布可约时段")
+    /** 教练只能发布自己的时段（REQ-F-015）；店长可代任意教练发布。 */
+    @Operation(summary = "发布可约时段（教练只能发布自己的）")
     @PostMapping
     @RequireRole({"COACH", "MANAGER"})
-    public R<CoachSlot> publish(@Valid @RequestBody SlotPublishRequest req) {
+    public R<CoachSlot> publish(@Valid @RequestBody SlotPublishRequest req, HttpServletRequest request) {
+        if ("COACH".equals(currentUser.role(request))) {
+            Long selfCoachId = currentUser.requireCoachId(request);
+            if (req.getCoachId() != null && !req.getCoachId().equals(selfCoachId)) {
+                throw new BizException(40300, "只能发布自己的可约时段");
+            }
+            req.setCoachId(selfCoachId);
+        }
         return R.ok(slotService.publish(req));
     }
 
     @Operation(summary = "撤销时段")
     @DeleteMapping("/{id}")
     @RequireRole({"COACH", "MANAGER"})
-    public R<CoachSlot> cancel(@PathVariable Long id) {
+    public R<CoachSlot> cancel(@PathVariable Long id, HttpServletRequest request) {
+        CoachSlot slot = slotService.require(id);
+        if ("COACH".equals(currentUser.role(request))
+                && !currentUser.requireCoachId(request).equals(slot.getCoachId())) {
+            throw new BizException(40300, "只能撤销自己的可约时段");
+        }
         return R.ok(slotService.cancel(id));
     }
 

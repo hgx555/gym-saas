@@ -53,15 +53,20 @@ public class SlotService {
     }
 
     public CoachSlot cancel(Long slotId) {
-        CoachSlot slot = slotMapper.selectById(slotId);
-        if (slot == null) {
-            throw new BizException(40400, "时段不存在");
-        }
+        CoachSlot slot = require(slotId);
         if (slot.getBooked() != null && slot.getBooked() > 0) {
             throw new BizException(40900, "该时段已有预约，请先联系会员取消");
         }
         slot.setStatus("CLOSED");
         slotMapper.updateById(slot);
+        return slot;
+    }
+
+    public CoachSlot require(Long slotId) {
+        CoachSlot slot = slotMapper.selectById(slotId);
+        if (slot == null) {
+            throw new BizException(40400, "时段不存在");
+        }
         return slot;
     }
 

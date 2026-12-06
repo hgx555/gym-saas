@@ -7,9 +7,11 @@ import com.gym.config.TimeService;
 import com.gym.domain.CardPolicy;
 import com.gym.dto.CheckinResult;
 import com.gym.entity.CheckinRecord;
+import com.gym.entity.FreezeRequest;
 import com.gym.entity.Member;
 import com.gym.entity.MemberCard;
 import com.gym.mapper.CheckinRecordMapper;
+import com.gym.mapper.FreezeRequestMapper;
 import com.gym.mapper.MemberCardMapper;
 import com.gym.mapper.MemberMapper;
 import java.math.BigDecimal;
@@ -33,15 +35,17 @@ public class CheckinService {
     private final MemberCardMapper cardMapper;
     private final CheckinRecordMapper recordMapper;
     private final MemberMapper memberMapper;
+    private final FreezeRequestMapper freezeMapper;
     private final TimeService timeService;
     private final AuditService auditService;
 
     public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
-                          MemberMapper memberMapper, TimeService timeService,
-                          AuditService auditService) {
+                          MemberMapper memberMapper, FreezeRequestMapper freezeMapper,
+                          TimeService timeService, AuditService auditService) {
         this.cardMapper = cardMapper;
         this.recordMapper = recordMapper;
         this.memberMapper = memberMapper;
+        this.freezeMapper = freezeMapper;
         this.timeService = timeService;
         this.auditService = auditService;
     }
@@ -73,6 +77,16 @@ public class CheckinService {
         }
         if (CardPolicy.isExpired(card, today)) {
             throw new BizException(40900, "会籍已于 " + card.getExpireDate() + " 到期");
+        }
+        // 冻结区间内不得入场（REQ-F-020）：冻结只顺延到期日，不改 status，
+        // 所以这里必须按 freeze_request 的有效区间判断，否则"冻结中"形同虚设。
+        Long inFrozenWindow = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
+                .eq("member_card_id", card.getId())
+                .eq("status", "APPROVED")
+                .le("start_date", today)
+                .ge("end_date", today));
+        if (inFrozenWindow != null && inFrozenWindow > 0) {
+            throw new BizException(40900, "会籍冻结中（" + today + "），暂不能入场");
         }
 
         String consumeType;

@@ -40,12 +40,42 @@ SELECT 2, c.id, '2026-12-01 15:00:00', '2026-12-01 16:00:00', 1, 0, 'OPEN' FROM 
 UNION ALL
 SELECT 3, c.id, '2026-12-02 10:00:00', '2026-12-02 11:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C002'
 UNION ALL
-SELECT 4, c.id, '2026-12-02 15:00:00', '2026-12-02 16:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C001';
+SELECT 4, c.id, '2026-12-02 15:00:00', '2026-12-02 16:00:00', 1, 0, 'OPEN' FROM coach c WHERE c.coach_no = 'C001'
+-- 写死主键是为了演示与测试能按 id 引用；因此必须容忍重复执行（否则重跑 seed 会主键冲突中断）
+ON DUPLICATE KEY UPDATE status = coach_slot.status;
 
 -- ---------- 演示用会员 + 储值卡（折扣 0.8、单次标价 100 -> 扣款 80.00） ----------
 INSERT INTO member (member_no, name, phone, gender)
 VALUES ('M0001', '张三', '13800000001', '男')
 ON DUPLICATE KEY UPDATE name = VALUES(name);
+
+-- 把演示会员/教练账号与业务档案绑定（sys_user 由后端 DataInitializer 首次启动时创建）。
+-- 为什么放在这里：demo_reset.sql 会清空 member/coach，若不重新绑定，
+-- 会员账号登录后调任何"本人数据"接口都会报「当前账号未绑定会员档案」，
+-- 而 DataInitializer 只在后端启动时补绑定 —— 演示中途重置数据就会踩这个坑。
+UPDATE member
+   SET user_id = (SELECT u.id FROM sys_user u WHERE u.username = 'member' LIMIT 1)
+ WHERE member_no = 'M0001'
+   AND user_id IS NULL
+   AND EXISTS (SELECT 1 FROM sys_user u WHERE u.username = 'member');
+
+UPDATE coach
+   SET user_id = (SELECT u.id FROM sys_user u WHERE u.username = 'coach' LIMIT 1)
+ WHERE coach_no = 'C002'
+   AND user_id IS NULL
+   AND EXISTS (SELECT 1 FROM sys_user u WHERE u.username = 'coach');
+
+-- 演示课时 10 节。
+-- 为什么放在这里：demo_reset.sql 会清空 course_credit_ledger，而课时只由
+-- DataInitializer 在**后端启动时**补发 —— 演示中途重置数据后若不重启后端，
+-- 会员课时就是 0，预约会报「课时不足」。写进 seed 后 reset + seed 即可复现。
+-- 幂等：该会员只要已有流水就不再插（避免重复发放）。
+INSERT INTO course_credit_ledger
+  (member_id, booking_id, change_amount, balance_after, reason, remark)
+SELECT m.id, NULL, 10, 10, 'ADMIN_GRANT', 'seed: 演示初始化 10 课时'
+  FROM member m
+ WHERE m.member_no = 'M0001'
+   AND NOT EXISTS (SELECT 1 FROM course_credit_ledger l WHERE l.member_id = m.id);
 
 INSERT INTO member_card
   (card_no, member_id, card_type_id, category, status, start_date, expire_date,

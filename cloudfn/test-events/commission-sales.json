@@ -1,0 +1,6 @@
+{
+  "type": "SALES",
+  "saleAmount": "1000.00",
+  "saleRate": "0.05",
+  "traceId": "console-test-sales"
+}

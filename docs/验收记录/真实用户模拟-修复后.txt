@@ -1,0 +1,448 @@
+
+=== A. 登录与会话 ===
+[32m[OK][0m A1         正确账号密码登录
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m A2         密码错误
+         expect: code=40100 且提示不透露账号是否存在
+         actual: http=200 code=40100 msg=用户名或密码错误
+[32m[OK][0m A3         不存在的用户名（不应泄露账号是否存在）
+         expect: 与 A2 同样的提示文案
+         actual: http=200 code=40100 msg=用户名或密码错误
+         note:   防账号枚举
+[33m[NOTE][0m A4         空密码
+         expect: code=40100
+         actual: http=200 code=40000 msg=password 密码不能为空
+[32m[OK][0m A5         完全不传字段（空 JSON）
+         expect: 40000 或 40100
+         actual: http=200 code=40000 msg=username 用户名不能为空
+[32m[OK][0m A6         畸形 JSON
+         expect: 40000（参数错误）
+         actual: http=200 code=40000 msg=请求体格式不正确，请检查 JSON 与字段类型
+         note:   落到全局兜底会返回 50000，前端只能提示'服务器内部错误'
+[32m[OK][0m A7         查询当前用户不应返回密码哈希
+         expect: code=0 且响应不含 passwordHash
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m A8         伪造 token
+         expect: code=40100
+         actual: http=200 code=40100 msg=未登录或登录已过期
+[32m[OK][0m A9         不带 token
+         expect: code=40100
+         actual: http=200 code=40100 msg=未登录或登录已过期
+[32m[OK][0m A10        已过期 token（自签，签名正确但 exp 过期）
+         expect: code=40100
+         actual: http=200 code=40100 msg=未登录或登录已过期
+         note:   若返回 0 说明 token 没有校验有效期
+[32m[OK][0m A11        篡改 JWT 角色为 MANAGER
+         expect: code=40100（签名不匹配）
+         actual: http=200 code=40100 msg=未登录或登录已过期
+[32m[OK][0m A12        教练访问审计日志
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+
+=== B. 会员档案与隐私 ===
+[32m[OK][0m B1         会员拉取会员列表（应只看到本人）
+         expect: 只返回本人那一条（或 40300）
+         actual: http=200 code=0 msg=ok
+         note:   实际返回 1 条：['M0001']
+[32m[OK][0m B2         会员读取他人档案（M0002 的 id=2）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权查看他人的会员档案
+[32m[OK][0m B3         读取不存在的会员
+         expect: code=40400
+         actual: http=200 code=40400 msg=会员不存在
+[32m[OK][0m B4         负数 id
+         expect: 40400 或 40000
+         actual: http=200 code=40400 msg=会员不存在
+[32m[OK][0m B5         非数字 id
+         expect: 40000（参数类型错误）
+         actual: http=200 code=40000 msg=参数 id 的值格式不正确
+         note:   返回 50000 说明类型转换异常没被单独处理
+[32m[OK][0m B6         搜索框 SQL 注入
+         expect: code=0 且不报错（参数化查询，不应命中全部）
+         actual: http=200 code=0 msg=ok
+         note:   返回 0 条
+[32m[OK][0m B7         前台创建会员（正确输入）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m B8         会员号重复
+         expect: 40900/40000 并提示会员号已存在
+         actual: http=200 code=40900 msg=会员号已存在
+         note:   若是 50000 说明唯一键冲突没被翻译成业务错误
+[32m[OK][0m B9         缺少必填 memberNo
+         expect: code=40000
+         actual: http=200 code=40000 msg=memberNo 会员号不能为空
+[32m[OK][0m B10        姓名为空串
+         expect: code=40000（@NotBlank）
+         actual: http=200 code=40000 msg=name 姓名不能为空
+[33m[NOTE][0m B11        姓名含 XSS 脚本 + 超长备注（remark 上限 200）
+         expect: 存原样（前端负责转义）或 40000；不应 500
+         actual: http=200 code=40900 msg=数据不符合约束：可能是字段过长、重复或必填项缺失
+[32m[OK][0m B12        姓名含 emoji（utf8mb4 四字节）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m B13        按关键字搜索会员
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+
+=== C. 会员卡与核销 ===
+[32m[OK][0m C1         查询储值卡 MK0001
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+         余额 = 1000.00
+[32m[OK][0m C2         不存在的卡号
+         expect: code=40400
+         actual: http=200 code=40400 msg=卡号不存在
+[32m[OK][0m C3         空卡号
+         expect: 40000 或 40400
+         actual: http=200 code=40000 msg=cardNo 卡号不能为空
+[32m[OK][0m C4         卡号 SQL 注入
+         expect: code=40400（参数化查询生效，绝不返回数据）
+         actual: http=200 code=40400 msg=卡号不存在
+[32m[OK][0m C5         超长卡号（5000 字符）
+         expect: 40000/40400，不应 500
+         actual: http=200 code=40400 msg=卡号不存在
+[32m[OK][0m C6         缺少 Idempotency-Key 请求头
+         expect: 40000（参数错误）
+         actual: http=200 code=40000 msg=缺少请求头：Idempotency-Key
+         note:   实际 50000 = 已知缺陷 D16，前端会提示'服务器内部错误'
+[32m[OK][0m C7         body 为空对象
+         expect: 40000/40400
+         actual: http=200 code=40000 msg=cardNo 卡号不能为空
+[32m[OK][0m C8         会员调用核销（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+[32m[OK][0m C9         储值卡核销（正确）
+         expect: 扣款 80.00
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m C10        同一幂等键重复提交
+         expect: duplicated=true 且余额不再减少
+         actual: http=200 code=0 msg=ok
+         note:   余额 920.0
+[32m[OK][0m C11        次卡余次为 0
+         expect: code=40900
+         actual: http=200 code=40900 msg=次数已用尽，请联系前台续卡
+[32m[OK][0m C12        期限卡已过期
+         expect: code=40900
+         actual: http=200 code=40900 msg=会籍已于 2026-11-01 到期
+[32m[OK][0m C13        连续核销直到余额不足
+         expect: code=40900 提示余额不足（前 12 次成功）
+         actual: http=200 code=40900 msg=余额不足（本次需 80.00，当前余额 40.00）
+         note:   最后一次余额 40.0
+[32m[OK][0m C14        被拒后余额未被改动
+         expect: 余额保持 40.00 不再变化
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m C15        查看核销流水
+         expect: code=0 且能看到刚才的记录
+         actual: http=200 code=0 msg=ok
+         note:   共 13 条
+[32m[OK][0m C16        办一张 30 次卡（正确）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m C17        给不存在的会员办卡
+         expect: code=40400
+         actual: http=200 code=40400 msg=会员不存在
+[32m[OK][0m C18        不存在的卡类型
+         expect: code=40400
+         actual: http=200 code=40400 msg=卡类型不存在或已停用
+[32m[OK][0m C19        办卡开始日期格式错误（2026/01/01）
+         expect: 40000（日期格式 yyyy-MM-dd）
+         actual: http=200 code=40000 msg=开始日期格式应为 yyyy-MM-dd
+         note:   返回 50000 说明 parse 异常没有翻译
+[32m[OK][0m C20        办卡时指定不存在的教练（提成会失败但不该拦截办卡）
+         expect: code=0（提成失败只记 warn）
+         actual: http=200 code=0 msg=ok
+
+=== D. 预约与课时 ===
+[32m[OK][0m D1         查看可约时段
+         expect: code=0 且有可约时段
+         actual: http=200 code=0 msg=ok
+         note:   可约 4 个
+[32m[OK][0m D2         预约不存在的时段
+         expect: code=40400
+         actual: http=200 code=40400 msg=时段不存在
+[32m[OK][0m D3         预约负数时段 id
+         expect: 40400
+         actual: http=200 code=40400 msg=时段不存在
+[32m[OK][0m D4         时段 id 传字符串
+         expect: 40000（反序列化失败）
+         actual: http=200 code=40000 msg=请求体格式不正确，请检查 JSON 与字段类型
+         note:   返回 50000 说明 JSON 解析异常没被单独处理
+[32m[OK][0m D5         预约不传 slotId
+         expect: 40000/40400
+         actual: http=200 code=40000 msg=slotId slotId 不能为空
+[32m[OK][0m D6         会员预约 slot#3（12-02 10:00，正确）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m D7         重复预约同一时段
+         expect: code=40900
+         actual: http=200 code=40900 msg=该时段不可预约
+[32m[OK][0m D8         前台替会员 2 预约 slot#4（李教练的课）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+         note:   预约归属 coachId=1
+[32m[OK][0m D9         会员 1 取消会员 2 的预约（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权取消他人的预约
+[32m[OK][0m D13        王教练确认【李教练的】课程（越权）
+         expect: code=40300（教练只能确认自己的课）
+         actual: http=200 code=40300 msg=只能确认自己的课程
+         note:   该预约 coachId=1，登录教练是 id=2；BookingService.complete 没有归属校验
+[32m[OK][0m D10        距开课 25 小时取消（应退 1 课时）
+         expect: refunded=true
+         actual: http=200 code=0 msg=ok
+         note:   实际 refunded=True，hoursBeforeClass=25.0
+[32m[OK][0m D11        同一预约重复取消
+         expect: code=40900
+         actual: http=200 code=40900 msg=该预约当前状态不可取消
+[32m[OK][0m D12        恰好距开课 2 小时取消（应不退）
+         expect: refunded=false（规则：>2h 才退）
+         actual: http=200 code=0 msg=ok
+         note:   实际 refunded=False，hoursBeforeClass=2.0
+[32m[OK][0m D14        教练批量发布 12 个时段
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+         note:   成功 12 个
+[32m[OK][0m D15        连续预约直到课时不足
+         expect: code=40900 课时不足
+         actual: http=200 code=40900 msg=课时不足，无法预约
+         note:   成功预约 9 次后失败
+
+=== E. 排期 ===
+[32m[OK][0m E1         教练发布自己的时段（正确）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m E2         结束时间早于开始时间
+         expect: code=40000
+         actual: http=200 code=40000 msg=结束时间必须晚于开始时间
+[32m[OK][0m E3         时间格式错误
+         expect: code=40000
+         actual: http=200 code=40000 msg=时间格式应为 yyyy-MM-dd HH:mm:ss
+[32m[OK][0m E4         与已有时段重叠
+         expect: code=40900
+         actual: http=200 code=40900 msg=与已有可约时段重叠
+[32m[OK][0m E5         容量传 0（应回落到 1）
+         expect: capacity 自动纠正为 1
+         actual: http=200 code=0 msg=ok
+         note:   实际 capacity=1
+[32m[OK][0m E6         教练给【另一位教练】发布时段（越权）
+         expect: code=40300（只能发布自己的时段）
+         actual: http=200 code=40300 msg=只能发布自己的可约时段
+         note:   SlotController.publish 没有用 CurrentUserService 限定 coachId
+[32m[OK][0m E7         会员发布时段（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+[32m[OK][0m E8         删除已有预约的时段
+         expect: code=40900
+         actual: http=200 code=40900 msg=该时段已有预约，请先联系会员取消
+[32m[OK][0m E9         教练撤销【另一位教练】的时段（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=只能撤销自己的可约时段
+
+=== F. 冻结 ===
+[32m[OK][0m F1         申请冻结 2 天（正确）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m F2         结束日期早于开始日期
+         expect: code=40000
+         actual: http=200 code=40000 msg=结束日期不能早于开始日期
+[32m[OK][0m F3         不存在的日期（2026-13-45）
+         expect: code=40000
+         actual: http=200 code=40000 msg=日期格式应为 yyyy-MM-dd
+[32m[OK][0m F4         申请冻结超过 30 天
+         expect: code=40900
+         actual: http=200 code=40900 msg=冻结天数必须在 1~30 天之间
+[32m[OK][0m F5         与已有冻结区间重叠
+         expect: code=40900
+         actual: http=200 code=40900 msg=与已有冻结区间重叠，请调整日期
+[32m[OK][0m F6         不存在的会员卡
+         expect: code=40400
+         actual: http=200 code=40400 msg=会员卡不存在
+[32m[OK][0m F7         不传日期
+         expect: code=40000
+         actual: http=200 code=40000 msg=endDate 结束日期不能为空
+[32m[OK][0m F8         会员给【他人】的卡申请冻结（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=只能为本人会员卡申请冻结
+[32m[OK][0m F9         会籍处于冻结区间内，能否入场（MK9003）
+         expect: 冻结期间应拒绝入场（code=40900 会籍冻结中）
+         actual: http=200 code=40900 msg=会籍冻结中（2026-12-01），暂不能入场
+         note:   冻结申请本身 code=0；FreezeService 只顺延到期日、从不把 status 置为 FROZEN，所以 CheckinService 里的 FROZEN 分支是死代码
+
+=== G. 提成与提醒 ===
+[32m[OK][0m G1         工资预览（只读）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m G2         coachId 传非数字
+         expect: 40000
+         actual: http=200 code=40000 msg=参数 coachId 的值格式不正确
+[32m[OK][0m G3         店长不传 coachId
+         expect: 40000
+         actual: http=200 code=40000 msg=请指定 coachId
+[32m[OK][0m G4         不存在的教练
+         expect: 0（返回全 0）或 40400
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m G5         导出提成 CSV
+         expect: HTTP 200 + text/csv
+         actual: http=200 code=None msg=None
+         note:   Content-Type=text/csv;charset=UTF-8
+[32m[OK][0m G6         导出不存在的月份
+         expect: 200 + 只有表头与合计 0.00（不报错）
+         actual: http=200 code=None msg=None
+         note:   可能更适合返回 40000 明确告知无数据
+[32m[OK][0m G7         教练调用导出（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+[33m[NOTE][0m G8         手动触发每日提醒
+         expect: code=0（需华为云 AK/SK）
+         actual: http=200 code=50002 msg=未配置华为云 AK/SK 或 project-id（backend/src/main/resources/application-local.yml）
+         note:   50002 = 未配置 AK/SK，属于环境未就绪，不是代码缺陷
+[32m[OK][0m G9         前台触发提醒（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+[32m[OK][0m G10        会员查看提醒（只能看本人）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+
+=== H. 体测与附件 ===
+[32m[OK][0m H1         心率 101 > 上限 100，出建议（并上传附件）
+         expect: adviceText 非空且含「非诊疗意见」
+         actual: http=200 code=0 msg=ok
+         note:   advice=检测到心率 101 次/分，超过建议上限 100，建议降低训练强度、延长组间休息
+[32m[OK][0m H2         心率 90，不出建议
+         expect: adviceText 为 null
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m H3         心率恰好 100（等于上限），不出建议
+         expect: adviceText 为 null
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m H4         心率 29（低于下限）
+         expect: code=40000
+         actual: http=200 code=40000 msg=心率必须在 30~220 之间
+[32m[OK][0m H5         心率 221（高于上限）
+         expect: code=40000
+         actual: http=200 code=40000 msg=心率必须在 30~220 之间
+[32m[OK][0m H6         不传心率
+         expect: 40000（缺必填参数）
+         actual: http=200 code=40000 msg=缺少必填参数：heartRate
+         note:   返回 50000 说明缺参异常没被翻译
+[32m[OK][0m H7         心率传字符串
+         expect: 40000
+         actual: http=200 code=40000 msg=参数 heartRate 的值格式不正确
+[32m[OK][0m H8         给不存在的会员录体测
+         expect: code=40400
+         actual: http=200 code=40400 msg=会员不存在
+[32m[OK][0m H9         会员自己录体测（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权限访问该功能
+[32m[OK][0m H10        会员打开自己的档案
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m H11        不存在的档案
+         expect: code=40400
+         actual: http=200 code=40400 msg=体测档案不存在
+[32m[OK][0m H12        把心率改成 90（生成新版本，且新版本无建议）
+         expect: 新版本无建议
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m H13        历史里仍保留 101 那次及其建议快照
+         expect: 旧版本 heartRate=101、adviceHrSnapshot=101
+         actual: http=200 code=0 msg=ok
+         note:   历史 4 条
+[32m[OK][0m H14        心率 101 那条档案能取到附件签名链接
+         expect: code=0 且有 signedUrl
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m H15        有效签名链接可直接打开附件
+         expect: HTTP 200
+         actual: http=200 code=None msg=None
+[32m[OK][0m H16        签名链接 1 秒后过期，再打开应 403
+         expect: HTTP 403
+         actual: http=403 code=None msg=None
+         note:   有效期内能开、过期后拒绝，这一对是 V13 的证据
+[32m[OK][0m H17        篡改签名后打开应 403
+         expect: HTTP 403
+         actual: http=403 code=None msg=None
+[32m[OK][0m H18        会员 1 取会员 2 档案的附件链接（越权）
+         expect: code=40300
+         actual: http=200 code=40300 msg=无权访问他人的体测附件
+[32m[OK][0m H19        不带签名直接访问附件
+         expect: HTTP 400/403/404
+         actual: http=403 code=None msg=None
+[32m[OK][0m H20        路径穿越读取配置文件
+         expect: 被拒绝（400/403/404 均可）
+         actual: http=400 code=None msg=None
+         note:   HTTP 400
+
+=== I. 参数/时钟/审计 ===
+[32m[OK][0m I1         店长读取参数
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[32m[OK][0m I2         店长修改参数（正确）
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+[33m[NOTE][0m I3         把数值参数改成非数字 'abc'
+         expect: 40000（应校验参数值类型）
+         actual: http=200 code=0 msg=ok
+         note:   实际接受了脏值，getInt 会静默回落到默认值，排查困难
+[33m[NOTE][0m I4         写入一个从未定义过的参数键
+         expect: 建议拒绝未定义的键，避免参数表被写脏
+         actual: http=200 code=0 msg=ok
+         note:   当前实现会直接新增一行
+[32m[OK][0m I5         configKey 为空
+         expect: code=40000
+         actual: http=200 code=40000 msg=configKey configKey 不能为空
+[32m[OK][0m I6         时钟模式传非法值 fast
+         expect: code=40000
+         actual: http=200 code=40000 msg=clock.mode 只能是 real 或 mock
+[32m[OK][0m I7         切 mock 但不给固定时间
+         expect: code=40000
+         actual: http=200 code=40000 msg=切换到 mock 时必须提供 fixedDatetime
+[32m[OK][0m I8         固定时间传非法字符串
+         expect: 40000（时间格式错误）
+         actual: http=200 code=40000 msg=fixedDatetime 格式应为 yyyy-MM-ddTHH:mm:ss（或 yyyy-MM-dd HH:mm:ss）
+         note:   switchTo 先 parse 后校验，DateTimeParseException 直接冒到兜底
+[32m[OK][0m I9         店长查看审计日志
+         expect: code=0 且有记录
+         actual: http=200 code=0 msg=ok
+         note:   共 30 条
+[32m[OK][0m I10        按动作筛选审计日志
+         expect: code=0
+         actual: http=200 code=0 msg=ok
+
+=== J. 协议级异常 ===
+[32m[OK][0m J1         访问不存在的路径（带 token）
+         expect: 404 或统一响应体
+         actual: http=200 code=40400 msg=接口不存在：api/nonexistent-endpoint
+[32m[OK][0m J2         用 GET 调只支持 POST 的接口
+         expect: 40000 方法不允许
+         actual: http=200 code=40000 msg=该接口不支持 GET 方法
+         note:   实际 HTTP 200 / code=40000
+[32m[OK][0m J3         登录用表单而不是 JSON
+         expect: 40000（Content-Type 不支持）
+         actual: http=200 code=40000 msg=不支持的内容类型：application/x-www-form-urlencoded;charset=UTF-8，请用 application/json 或 multipart/form-data
+[32m[OK][0m J4         核销传空 body
+         expect: 40000
+         actual: http=200 code=40000 msg=请求体格式不正确，请检查 JSON 与字段类型
+[32m[OK][0m J5         body 带未知字段（应被忽略）
+         expect: 忽略未知字段
+         actual: http=200 code=40900 msg=余额不足（本次需 80.00，当前余额 40.00）
+[33m[NOTE][0m J6         幂等键超长（300 字符，DB 上限 64）
+         expect: 应返回 40000；若 50000 说明长度未校验导致 SQL 报错
+         actual: http=200 code=40900 msg=数据不符合约束：可能是字段过长、重复或必填项缺失
+[32m[OK][0m J7         卡号超长（40 位数字）
+         expect: 40400/40000
+         actual: http=200 code=40400 msg=卡号不存在
+[32m[OK][0m J8         预约不带 token
+         expect: code=40100
+         actual: http=200 code=40100 msg=未登录或登录已过期
+
+==============================================================================
+共 126 个场景：符合预期 120 / 疑似缺陷 0 / 观察项 6
+
+观察项（可接受但不理想）：
+  [认证] A4 空密码 -> password 密码不能为空
+  [隐私] B11 姓名含 XSS 脚本 + 超长备注（remark 上限 200） -> 数据不符合约束：可能是字段过长、重复或必填项缺失
+  [云端] G8 手动触发每日提醒 -> 未配置华为云 AK/SK 或 project-id（backend/src/main/resources/application-local.yml）
+  [管理] I3 把数值参数改成非数字 'abc' -> ok
+  [管理] I4 写入一个从未定义过的参数键 -> ok
+  [协议] J6 幂等键超长（300 字符，DB 上限 64） -> 数据不符合约束：可能是字段过长、重复或必填项缺失
+
+明细已写入 docs/验收记录/真实用户模拟-明细.md

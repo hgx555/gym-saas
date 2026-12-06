@@ -66,7 +66,14 @@ public class TimeService {
         if (newMode == null || (!"real".equalsIgnoreCase(newMode) && !"mock".equalsIgnoreCase(newMode))) {
             throw new com.gym.common.BizException(40000, "clock.mode 只能是 real 或 mock");
         }
-        LocalDateTime parsed = parse(fixedDateTime);
+        LocalDateTime parsed;
+        try {
+            parsed = parse(fixedDateTime);
+        } catch (Exception e) {
+            // 用户传了非法时间串，属于参数错误，不能冒到全局兜底变成 50000
+            throw new com.gym.common.BizException(40000,
+                    "fixedDatetime 格式应为 yyyy-MM-ddTHH:mm:ss（或 yyyy-MM-dd HH:mm:ss）");
+        }
         if ("mock".equalsIgnoreCase(newMode) && parsed == null) {
             throw new com.gym.common.BizException(40000, "切换到 mock 时必须提供 fixedDatetime");
         }

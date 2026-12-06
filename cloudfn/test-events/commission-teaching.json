@@ -1,0 +1,8 @@
+{
+  "type": "TEACHING",
+  "coachLevel": "SENIOR",
+  "hourlyFee": "100.00",
+  "sessions": 3,
+  "coefficient": "1.2",
+  "traceId": "console-test-teaching"
+}

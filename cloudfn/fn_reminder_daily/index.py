@@ -37,6 +37,9 @@ EXPIRY_15 = "EXPIRY_15"
 EXPIRY_7 = "EXPIRY_7"
 INACTIVE_30 = "INACTIVE_30"
 
+# 后端写入的会员快照对象键（ADR-08）：定时触发器从这里取数据
+SNAPSHOT_KEY = "snapshots/latest.json"
+
 
 def _parse_date(text):
     return datetime.strptime(str(text)[:10], "%Y-%m-%d").date()
@@ -93,6 +96,33 @@ def _obs_client():
         return None
 
 
+def _load_snapshot(client, bucket):
+    """定时触发路径：从 OBS 读后端写好的会员快照（ADR-08）。
+
+    定时触发器拿不到本地 MySQL，event 里只有触发器时间；
+    后端每次手动触发时会把 {"today","members"} 写到 snapshots/latest.json，
+    定时任务读同一份快照 + 同一份代码 => 两者结果必然一致。
+    读不到就返回 None，由调用方给出明确提示（不要静默返回 0 条让人以为跑成功了）。
+    """
+    if client is None or not bucket:
+        return None
+    try:
+        resp = client.getObject(bucket, SNAPSHOT_KEY)
+        status = getattr(resp, "status", 500)
+        if status >= 300:
+            return None
+        body = resp.body
+        raw = body.read() if hasattr(body, "read") else body
+        if not raw:
+            return None
+        if isinstance(raw, bytes):
+            raw = raw.decode("utf-8")
+        snapshot = json.loads(raw)
+        return snapshot if isinstance(snapshot, dict) else None
+    except Exception:
+        return None
+
+
 def handler(event, context):
     if isinstance(event, (str, bytes)):
         event = json.loads(event or "{}")
@@ -100,14 +130,26 @@ def handler(event, context):
         event = {}
 
     trace_id = str(event.get("traceId") or uuid.uuid4().hex[:16])
-    today = _parse_date(event["today"]) if event.get("today") else date.today()
     members = event.get("members") or []
     existing = set(event.get("existingKeys") or [])
 
-    reminders = build_reminders(members, today)
-
     client = _obs_client()
     bucket = os.environ.get("OBS_BUCKET")
+
+    # 数据来源：手动触发（event 带 members）> OBS 快照（定时触发）
+    data_source = "EVENT" if members else None
+    snapshot_today = None
+    if not members:
+        snapshot = _load_snapshot(client, bucket)
+        if snapshot:
+            members = snapshot.get("members") or []
+            snapshot_today = snapshot.get("today")
+            data_source = "OBS_SNAPSHOT" if members else None
+
+    today = _parse_date(event["today"]) if event.get("today") else (
+        _parse_date(snapshot_today) if snapshot_today else date.today())
+
+    reminders = build_reminders(members, today)
 
     created = 0
     skipped = 0
@@ -135,7 +177,7 @@ def handler(event, context):
         keys.append(key)
         created += 1
 
-    return {
+    result = {
         "ok": True,
         "traceId": trace_id,
         "today": today.isoformat(),
@@ -143,8 +185,16 @@ def handler(event, context):
         "created": created,
         "skipped": skipped,
         "keys": keys,
+        "dataSource": data_source or "NONE",
         "source": "HUAWEI_FUNCTIONGRAPH",
     }
+    if not members:
+        # 定时触发但没拿到快照：明确报出来，而不是返回 created=0 让人以为"今天没提醒"
+        result["warning"] = (
+            "没有可扫描的会员数据：定时触发需要在 OBS 配置 snapshots/latest.json 快照"
+            "（后端每次手动触发都会写入该快照），或直接在 event 里传 members"
+        )
+    return result
 
 
 if __name__ == "__main__":

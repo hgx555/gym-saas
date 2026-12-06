@@ -50,3 +50,6 @@ db/backup/
 uploads/
 backend/uploads/
 
+# ---------- Python 缓存（云函数单测会产生） ----------
+__pycache__/
+*.pyc
