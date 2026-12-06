@@ -264,10 +264,9 @@ def check_case(case: dict, session: Session, timeout: int, dry_run: bool) -> tup
         payload = body_json.get("data")
         if not isinstance(payload, (dict, list)):
             payload = body_json
-        problems += subset_match(
-            {k: v for k, v in expect.items() if k != "__body_contains__"},
-            payload,
-        )
+        rest = {k: v for k, v in expect.items() if k != "__body_contains__"}
+        if rest:   # 只写了 __body_contains__ 时不要再做子集比对（列表响应会被误判）
+            problems += subset_match(rest, payload)
 
     if problems:
         return "FAIL", "；".join(problems)

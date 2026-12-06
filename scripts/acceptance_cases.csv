@@ -36,10 +36,10 @@ V3-3,REQ-F-033,工资预览合计 410.00 且页面不可手改,api,manager,GET,/
 V10-1,REQ-IF-001,提成金额来自华为云函数（留痕可查）,api,manager,GET,/api/commissions/preview?coachId=2&period=2026-12,,,0,"{""cloudTraceId"": ""__nonempty__"", ""editable"": false}",同时可查 commission.cloud_trace_id 非空、source=HUAWEI_FUNCTIONGRAPH
 V3-4,REQ-F-034,教练只能看本人提成（他人 coachId 被忽略）,api,coach,GET,/api/commissions/preview?coachId=1,,,0,"{""coachId"": 2}",教练账号绑定 C002（王教练 id=2），传 coachId=1 应仍返回本人
 V9-1,REQ-F-024,导出上课提成：3 行明细 + 合计 360.00,api,manager,GET,/api/commissions/export?coachId=2&period=2026-12,,,0,"{""csv_contains"": [""360.00""], ""csv_line_count"": 5}",前置：王教练 3 节已确认上课；表头 1 行 + 明细 3 行 + 合计 1 行；文件是 CSV（可用 Excel 打开），不是 xlsx
-V11-1a,REQ-F-041,手动触发每日提醒（第一次，应产生新提醒）,api,manager,POST,/api/reminders/run,,,0,"{""inserted"": ""__gt0__""}",前置：执行 demo_fixtures 段落 4 + 段落 5；时钟 2026-12-01
+V11-1a,REQ-F-041,手动触发每日提醒（第一次，应产生新提醒）,api,manager,POST,/api/reminders/run,,,0,"{""inserted"": ""__gt0__""}",前置：执行 demo_fixtures 段落 4 + 段落 5；时钟 2026-12-01；建议先 demo_reset + seed 保证 biz_reminder 为空
 V11-1b,REQ-F-041,同一天重复触发，不新增重复提醒,api,manager,POST,/api/reminders/run,,,0,"{""inserted"": 0}",与上一条同一天连续触发；同时断言 biz_reminder 行数不变
 V11-2,REQ-F-040,到期前第 15 日、第 7 日各一条续费提醒,api,manager,GET,/api/reminders,,,0,"{""__body_contains__"": [""EXPIRY_15"", ""EXPIRY_7""]}",需两个会员各一张卡（MK9003 到期 12-16、MK9004 到期 12-08）
-V11-3,REQ-F-040,连续 30 日未入场提醒前台,api,manager,GET,/api/reminders,,,0,"{""__body_contains__"": [""INACTIVE_30""]}",M0001 最后一次入场停在 2026-10-20（42 天前）
+V11-3,REQ-F-040,连续 30 日未入场提醒前台,api,manager,GET,/api/reminders,,,0,"{""__body_contains__"": [""INACTIVE_30""]}","M0001 最后一次入场停在 2026-10-20（42 天前）。注意：必须在该会员【当天未核销】的状态下跑——V1-1/V12-* 的核销会把""最后入场日期""刷成今天，导致本用例不触发。建议单独跑：--only V11-1a,V11-1b,V11-2,V11-3"
 X-1,REQ-F-004,会员尝试办卡被拒绝（403）,api,member,POST,/api/cards,,"{""memberId"": 1, ""cardTypeId"": 1}",40300,"{""message_contains"": ""无权限""}",角色边界：办卡仅前台/店长
 X-2,REQ-F-060,前台尝试改业务参数被拒绝（403）,api,reception,PUT,/api/admin/config,,"{""configKey"": ""BODYTEST.HEART_RATE_UPPER"", ""configValue"": ""110""}",40300,"{""message_contains"": ""无权限""}",类级 @RequireRole(MANAGER)
 X-4,REQ-F-014,未带 token 访问受保护接口被拒绝,api,-,GET,/api/members,,,40100,"{""message_contains"": ""未登录""}",不带 Authorization 头，期望 40100（HTTP 仍为 200）

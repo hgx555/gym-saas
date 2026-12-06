@@ -110,7 +110,13 @@ if ($busy) {
 
 # ---------- 5. 构建 ----------
 Write-Step "构建后端"
-if ($SkipBuild -and (Test-Path $jar)) {
+if ($CheckOnly) {
+    # -CheckOnly 只做环境检查，不构建。
+    # 重要：后端在运行时 jar 被占用，此时构建会把 jar 换成"瘦 jar"
+    # （repackage 重命名失败），下次启动就会报「没有主清单属性」。
+    if (Test-Path $jar) { Write-Ok ("jar 已存在（{0:N1} MB）" -f ((Get-Item $jar).Length / 1MB)) }
+    else { Write-Bad "还没有 jar，去掉 -CheckOnly 会自动构建" }
+} elseif ($SkipBuild -and (Test-Path $jar)) {
     Write-Ok "跳过构建（-SkipBuild），使用现有 jar"
 } else {
     Push-Location $backend
@@ -119,13 +125,21 @@ if ($SkipBuild -and (Test-Path $jar)) {
         if ($LASTEXITCODE -ne 0) {
             Write-Bad "构建失败，最后几行："
             $out | Select-Object -Last 20
+            Write-Host "    若提示 Unable to rename *.jar：后端还在运行、jar 被占用，先停掉再构建。" -ForegroundColor Yellow
             exit 1
         }
         Write-Ok "BUILD SUCCESS"
     } finally { Pop-Location }
 }
-if (-not (Test-Path $jar)) { Write-Bad "找不到 $jar"; exit 1 }
-Write-Ok ("jar = {0:N1} MB" -f ((Get-Item $jar).Length / 1MB))
+if (-not $CheckOnly) {
+    if (-not (Test-Path $jar)) { Write-Bad "找不到 $jar"; exit 1 }
+    $sizeMB = [math]::Round((Get-Item $jar).Length / 1MB, 1)
+    if ($sizeMB -lt 5) {
+        Write-Bad ("jar 只有 {0} MB —— 这是瘦 jar（可执行 jar 应约 50 MB）。先停掉后端再构建。" -f $sizeMB)
+        exit 1
+    }
+    Write-Ok ("jar = {0:N1} MB" -f $sizeMB)
+}
 
 if ($CheckOnly) {
     Write-Host "`n检查通过。去掉 -CheckOnly 即可启动。" -ForegroundColor Green
