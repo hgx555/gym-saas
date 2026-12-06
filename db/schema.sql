@@ -1,4 +1,4 @@
--- ============================================================
+﻿-- ============================================================
 -- 健身房 SaaS 管理系统 —— 数据库结构（MySQL 8.0）
 -- 字符集统一 utf8mb4；金额统一 DECIMAL(10,2)；时间统一 DATETIME
 --
@@ -308,14 +308,14 @@ CREATE TABLE IF NOT EXISTS fitness_assessment (
   member_id BIGINT NOT NULL,
   test_date DATE NOT NULL,
   heart_rate INT NOT NULL COMMENT '30~220',
-  advice_text VARCHAR(500) DEFAULT NULL COMMENT '鐢熸垚鏃剁殑寤鸿鏂囨湰锛堝彲绌猴級',
-  advice_hr_snapshot INT DEFAULT NULL COMMENT '鐢熸垚寤鸿鏃剁殑蹇冪巼锛岀敤浜庡巻鍙叉爣娉?,
-  object_key VARCHAR(300) DEFAULT NULL COMMENT '闄勪欢瀵硅薄閿紙鍙┖锛?,
+  advice_text VARCHAR(500) DEFAULT NULL COMMENT '生成建议时的建议文本（可空）',
+  advice_hr_snapshot INT DEFAULT NULL COMMENT '生成建议时的心率快照，用于历史标注',
+  object_key VARCHAR(300) DEFAULT NULL COMMENT '附件对象键（可空）',
   created_by BIGINT DEFAULT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_member_date (member_id, test_date)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='浣撴祴妗ｆ';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='体测档案';
 
 CREATE TABLE IF NOT EXISTS assessment_attachment (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -328,7 +328,7 @@ CREATE TABLE IF NOT EXISTS assessment_attachment (
   PRIMARY KEY (id),
   UNIQUE KEY uk_object_key (object_key),
   KEY idx_assessment (assessment_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='浣撴祴闄勪欢';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='体测附件';
 
 CREATE TABLE IF NOT EXISTS sys_audit_log (
   id BIGINT NOT NULL AUTO_INCREMENT,
@@ -344,4 +344,4 @@ CREATE TABLE IF NOT EXISTS sys_audit_log (
   PRIMARY KEY (id),
   KEY idx_object (object_type, object_id),
   KEY idx_actor (actor_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='瀹¤鏃ュ織';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='审计日志';
