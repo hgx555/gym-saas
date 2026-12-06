@@ -1,0 +1,26 @@
+用例文件：scripts/acceptance_cases.csv（7 条）
+接口地址：http://localhost:8080/api
+[PASS] V1-1     储值卡核销：标价 100.00 × 折扣 0.80 = 80.00
+         -> code=0
+[PASS] V12-1a   同一 Idempotency-Key 首次核销
+         -> code=0
+[PASS] V12-1b   同一 Idempotency-Key 第二次提交：不重复扣减
+         -> code=0
+[PASS] X-3      缺少 Idempotency-Key 请求头时的返回码
+         -> code=40000 message='缺少请求头：Idempotency-Key'
+[FAIL] V4-4     第 4 次冻结申请被拒绝并留痕
+         -> .message: 应包含 '每年最多'，实际 '与已有冻结区间重叠，请调整日期'
+         前置/说明：同时断言 freeze_request 新增一条 status=REJECTED 且 reject_reason 非空
+[PASS] V5-1     冻结 10 天后到期日顺延到 2027-01-10
+         -> code=0
+[PASS] X-1      会员尝试办卡被拒绝（403）
+         -> code=40300 message='无权限访问该功能'
+
+======================================================================
+自动化用例 7 条：通过 6 / 失败 1 / 跳过 0
+需人工核对的页面用例 0 条（按 note 逐项打勾）
+
+失败清单：
+  - V4-4 第 4 次冻结申请被拒绝并留痕：.message: 应包含 '每年最多'，实际 '与已有冻结区间重叠，请调整日期'
+
+提示：幂等类用例（V12-*、V11-*）必须先 demo_reset + seed 再跑；冻结类用例（V4-*）要按 V4-1→V4-5 顺序执行。

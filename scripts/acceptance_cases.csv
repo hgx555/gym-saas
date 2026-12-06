@@ -1,0 +1,48 @@
+case_id,req_id,scenario,level,role,method,path,headers_json,body_json,expect_code,expect_json,note
+V1-1,REQ-F-001,储值卡核销：标价 100.00 × 折扣 0.80 = 80.00,api,reception,POST,/api/checkin,"{""Idempotency-Key"": ""acc-V1-1""}","{""cardNo"": ""MK0001""}",0,"{""consumeType"": ""BALANCE"", ""consumeAmount"": 80.0, ""balance"": 920.0}",前置：demo_reset + seed；MK0001 余额 1000.00，核销后 920.00
+V1-2,REQ-F-001,余额恰好等于一次消费，仍应放行,manual,reception,POST,/api/checkin,,"{""cardNo"": ""MK0001""}",0,"{""consumeType"": ""BALANCE"", ""balance"": 0.0}",前置：UPDATE member_card SET balance=80.00 WHERE card_no='MK0001'
+V1-3,REQ-F-002,余额 79.99 差 1 分被拒，且余额与流水都不变,manual,reception,POST,/api/checkin,,"{""cardNo"": ""MK0001""}",40900,"{""message_contains"": ""余额不足""}",前置：UPDATE balance=79.99；核销后余额仍 79.99 且 checkin_record 不新增
+V1-4,REQ-F-003,折扣四舍五入：99.99 × 0.85 = 84.99,manual,-,-,CardPolicy.valueCost,,,-,"{""amount"": ""84.99""}",单元级：100.00×0.80=80.00；99.99×0.85=84.9915→84.99（HALF_UP 到分）
+X-5,REQ-F-002,次卡余次为 0 时核销被拒,api,reception,POST,/api/checkin,"{""Idempotency-Key"": ""acc-X-5""}","{""cardNo"": ""MK9001""}",40900,"{""message_contains"": ""次数已用尽""}",前置：执行 db/demo_fixtures.sql 段落 2（造一张余次为 0 的次卡）
+X-6,REQ-F-002,期限卡已过期时核销被拒,api,reception,POST,/api/checkin,"{""Idempotency-Key"": ""acc-X-6""}","{""cardNo"": ""MK9002""}",40900,"{""message_contains"": ""到期""}",前置：执行 db/demo_fixtures.sql 段落 3（造一张 2026-11-01 到期的期限卡）
+V12-1a,REQ-QA-004,同一 Idempotency-Key 首次核销,api,reception,POST,/api/checkin,"{""Idempotency-Key"": ""acc-V12""}","{""cardNo"": ""MK0001""}",0,"{""duplicated"": false}",与下一条必须用同一个 key（acc-V12）
+V12-1b,REQ-QA-004,同一 Idempotency-Key 第二次提交：不重复扣减,api,reception,POST,/api/checkin,"{""Idempotency-Key"": ""acc-V12""}","{""cardNo"": ""MK0001""}",0,"{""duplicated"": true}",断言：duplicated=true、余额与流水条数都不变（每次跑脚本前需 demo_reset）
+V12-2,REQ-QA-002,入场原子性：余额不足时次数与余额均不变,manual,reception,POST,/api/checkin,,"{""cardNo"": ""MK0001""}",40900,"{""message_contains"": ""余额不足""}",页面连点/命令重复提交后查库：balance 与 checkin_record 均无变化
+X-3,REQ-QA-004,缺少 Idempotency-Key 请求头时的返回码,api,reception,POST,/api/checkin,,"{""cardNo"": ""MK0001""}",40000,"{""message_contains"": ""缺少请求头""}",D16 已修复：缺 Idempotency-Key 现在返回 40000「缺少请求头：Idempotency-Key」（原来是 50000）
+V2-1,REQ-F-013,距开课 6 小时取消，课时退回,manual,member,POST,/api/bookings/{id}/cancel,,,0,"{""refunded"": true}",时钟 2026-12-01 09:00；slot#2 开课 15:00；取消后 course_credit_ledger 多一条 +1
+V2-2,REQ-F-013,恰好距开课 2 小时取消，不退课时,manual,member,POST,/api/bookings/{id}/cancel,,,0,"{""refunded"": false}",把时钟拨到 2026-12-01T13:00:00 再取消 slot#2（120 分钟，规则是 >2h 才退）
+V2-3,REQ-F-013,距开课 1 小时取消，不退课时,manual,member,POST,/api/bookings/{id}/cancel,,,0,"{""refunded"": false}",时钟 09:00，slot#1 开课 10:00
+V2-4,REQ-F-014,已开课不可取消,manual,member,POST,/api/bookings/{id}/cancel,,,40900,"{""message_contains"": ""已开课，不能取消""}",把时钟拨到 slot 开课时间之后
+V4-1,REQ-F-020,冻结 1 天（最小边界）获批,api,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2026-12-10"", ""endDate"": ""2026-12-10""}",0,"{""days"": 1}",前置：MK0001 当年冻结 0 次；memberCardId 取 MK0001 的 id（干净库为 1）
+V4-2,REQ-F-020,冻结 30 天（最大边界）获批,api,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2026-12-12"", ""endDate"": ""2027-01-10""}",0,"{""days"": 30}",12-12 起含首尾共 30 天；与 V4-1 的区间不重叠
+V4-3,REQ-F-020,第 3 次冻结获批,api,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2026-12-11"", ""endDate"": ""2026-12-11""}",0,"{""days"": 1}",与上面两次区间均不重叠，用于把当年次数用满 3 次
+V4-4,REQ-F-021,第 4 次冻结申请被拒绝并留痕,api,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2026-12-20"", ""endDate"": ""2026-12-21""}",40900,"{""message_contains"": ""每年最多""}",同时断言 freeze_request 新增一条 status=REJECTED 且 reject_reason 非空
+V4-5,REQ-F-020,单次冻结 31 天被拒绝,api,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2027-02-01"", ""endDate"": ""2027-03-03""}",40900,"{""message_contains"": ""1~30""}",天数校验先于次数校验，任何状态都应返回天数原因
+V4-6,REQ-F-020,冻结区间重叠被拒绝,manual,member,POST,/api/freezes,,"{""memberCardId"": 1, ""startDate"": ""2026-12-05"", ""endDate"": ""2026-12-06""}",40900,"{""message_contains"": ""重叠""}",需在当年已冻结 1 次（12-01~12-02）的状态下测，端点相接也算重叠
+V5-1,REQ-F-022,冻结 10 天后到期日顺延到 2027-01-10,api,member,GET,/api/cards/MK0001,,,0,"{""expireDate"": ""2027-01-10""}",独立场景：重置数据后冻结 12-20~12-29（10 天）再查；用 --only V5-1 单独跑
+V6-1,REQ-F-050,心率 101 > 上限 100，出现建议且注明非诊疗,manual,coach,POST,/api/assessments,,,0,"{""heartRate"": 101, ""adviceHrSnapshot"": 101, ""adviceText"": ""非诊疗""}",页面录入体测；建议文案须含「非诊疗意见」字样
+V6-2,REQ-F-050,心率 90 未超上限，不出现建议,manual,coach,POST,/api/assessments,,,0,"{""heartRate"": 90, ""adviceText"": null}",advice_text 应为 NULL
+V6-3,REQ-F-050,心率恰好等于上限 100，不出建议（边界）,manual,coach,POST,/api/assessments,,,0,"{""heartRate"": 100, ""adviceText"": null}",代码判断是 heartRate > upper，等于不算超
+V6-4,REQ-F-050,心率 29 低于下限，参数校验拒绝,manual,coach,POST,/api/assessments,,,40000,"{""message_contains"": ""30~220""}",合法区间 30~220
+V6-5,REQ-F-050,心率 221 高于上限，参数校验拒绝,manual,coach,POST,/api/assessments,,,40000,"{""message_contains"": ""30~220""}",与 V6-4 配对，验证双边边界
+V7-1,REQ-F-051,A 档案的附件在 B 档案中打不开（403）,manual,member,GET,/api/assessments/{id}/attachment-url,,,40300,"{""message_contains"": ""无权访问""}",用会员账号访问他人档案的签名链接接口
+V7-2,REQ-F-051,签名链接过期后不可访问（403）,manual,-,GET,/api/files/{objectKey}?exp=&sig=,,,403,"{""httpStatus"": 403}",页面取链接时传 expiresIn=1，等 2 秒再打开；/api/files/** 返回真 403
+V7-3,REQ-F-051,篡改签名后不可访问（403）,manual,-,GET,/api/files/{objectKey}?exp=&sig=,,,403,"{""httpStatus"": 403}",把 sig 末位改一个字符
+V7-4,REQ-F-051,有效签名链接可直接打开附件,manual,-,GET,/api/files/{objectKey}?exp=&sig=,,,200,"{""contentType"": ""application/octet-stream""}",与 V7-2 配对，形成「正常 / 被拒」证据
+V8-1,REQ-F-052,心率改为 90 后新建议不出现，历史仍标 101,manual,coach,PUT,/api/assessments/{id}/heart-rate,,,0,"{""__body_contains__"": [""101""]}",改完查 /{id}/history：新版本无建议，旧版本 heartRate 与 adviceHrSnapshot 仍为 101
+V3-1,REQ-F-032,销售提成 = 1000.00 × 5% = 50.00,api,manager,GET,/api/commissions/preview?coachId=2&period=2026-12,,,0,"{""salesCommission"": ""50.00""}",前置：前台给王教练办一张 1000.00 元储值卡（办卡页选教练=王教练）→ 1000×5%=50.00
+V3-2,REQ-F-032,上课提成 = 100.00 × 1.2 × 3 节 = 360.00,api,manager,GET,/api/commissions/preview?coachId=2&period=2026-12,,,0,"{""teachingCommission"": ""360.00""}",前置：王教练 3 个时段各约 1 节并确认上课（每笔 120.00，共 3 笔）
+V3-3,REQ-F-033,工资预览合计 410.00 且页面不可手改,api,manager,GET,/api/commissions/preview?coachId=2&period=2026-12,,,0,"{""total"": ""410.00"", ""editable"": false}",50.00 + 360.00 = 410.00；页面无编辑入口
+V10-1,REQ-IF-001,提成金额来自华为云函数（留痕可查）,api,manager,GET,/api/commissions/preview?coachId=2&period=2026-12,,,0,"{""cloudTraceId"": ""__nonempty__"", ""editable"": false}",同时可查 commission.cloud_trace_id 非空、source=HUAWEI_FUNCTIONGRAPH
+V3-4,REQ-F-034,教练只能看本人提成（他人 coachId 被忽略）,api,coach,GET,/api/commissions/preview?coachId=1,,,0,"{""coachId"": 2}",教练账号绑定 C002（王教练 id=2），传 coachId=1 应仍返回本人
+V9-1,REQ-F-024,导出上课提成：3 行明细 + 合计 360.00,api,manager,GET,/api/commissions/export?coachId=2&period=2026-12,,,0,"{""csv_contains"": [""360.00""], ""csv_line_count"": 5}",前置：王教练 3 节已确认上课；表头 1 行 + 明细 3 行 + 合计 1 行；文件是 CSV（可用 Excel 打开），不是 xlsx
+V11-1a,REQ-F-041,手动触发每日提醒（第一次，应产生新提醒）,api,manager,POST,/api/reminders/run,,,0,"{""inserted"": ""__gt0__""}",前置：执行 demo_fixtures 段落 4 + 段落 5；时钟 2026-12-01
+V11-1b,REQ-F-041,同一天重复触发，不新增重复提醒,api,manager,POST,/api/reminders/run,,,0,"{""inserted"": 0}",与上一条同一天连续触发；同时断言 biz_reminder 行数不变
+V11-2,REQ-F-040,到期前第 15 日、第 7 日各一条续费提醒,api,manager,GET,/api/reminders,,,0,"{""__body_contains__"": [""EXPIRY_15"", ""EXPIRY_7""]}",需两个会员各一张卡（MK9003 到期 12-16、MK9004 到期 12-08）
+V11-3,REQ-F-040,连续 30 日未入场提醒前台,api,manager,GET,/api/reminders,,,0,"{""__body_contains__"": [""INACTIVE_30""]}",M0001 最后一次入场停在 2026-10-20（42 天前）
+X-1,REQ-F-004,会员尝试办卡被拒绝（403）,api,member,POST,/api/cards,,"{""memberId"": 1, ""cardTypeId"": 1}",40300,"{""message_contains"": ""无权限""}",角色边界：办卡仅前台/店长
+X-2,REQ-F-060,前台尝试改业务参数被拒绝（403）,api,reception,PUT,/api/admin/config,,"{""configKey"": ""BODYTEST.HEART_RATE_UPPER"", ""configValue"": ""110""}",40300,"{""message_contains"": ""无权限""}",类级 @RequireRole(MANAGER)
+X-4,REQ-F-014,未带 token 访问受保护接口被拒绝,api,-,GET,/api/members,,,40100,"{""message_contains"": ""未登录""}",不带 Authorization 头，期望 40100（HTTP 仍为 200）
+X-7,REQ-F-060,店长修改心率上限后立即生效,api,manager,PUT,/api/admin/config,,"{""configKey"": ""BODYTEST.HEART_RATE_UPPER"", ""configValue"": ""110""}",0,{},改完用 105 心率再录一次体测应不出建议；演示完记得改回 100
+X-8,REQ-F-042,店长切换到模拟时钟并固定时间,api,manager,PUT,/api/admin/clock,,"{""mode"": ""mock"", ""fixedDatetime"": ""2026-12-01T09:00:00""}",0,"{""mode"": ""MOCK""}",切换后 /api/health 的 serverTime 应固定为 2026-12-01T09:00:00
+X-9,REQ-F-042,教练切换时钟被拒绝（403）,api,coach,PUT,/api/admin/clock,,"{""mode"": ""real"", ""fixedDatetime"": ""2026-12-01T09:00:00""}",40300,"{""message_contains"": ""无权限""}",时钟仅店长可改
