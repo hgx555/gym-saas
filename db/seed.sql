@@ -65,6 +65,18 @@ UPDATE coach
    AND user_id IS NULL
    AND EXISTS (SELECT 1 FROM sys_user u WHERE u.username = 'coach');
 
+-- 演示课时 10 节。
+-- 为什么放在这里：demo_reset.sql 会清空 course_credit_ledger，而课时只由
+-- DataInitializer 在**后端启动时**补发 —— 演示中途重置数据后若不重启后端，
+-- 会员课时就是 0，预约会报「课时不足」。写进 seed 后 reset + seed 即可复现。
+-- 幂等：该会员只要已有流水就不再插（避免重复发放）。
+INSERT INTO course_credit_ledger
+  (member_id, booking_id, change_amount, balance_after, reason, remark)
+SELECT m.id, NULL, 10, 10, 'ADMIN_GRANT', 'seed: 演示初始化 10 课时'
+  FROM member m
+ WHERE m.member_no = 'M0001'
+   AND NOT EXISTS (SELECT 1 FROM course_credit_ledger l WHERE l.member_id = m.id);
+
 INSERT INTO member_card
   (card_no, member_id, card_type_id, category, status, start_date, expire_date,
    original_expire_date, remain_times, balance, discount_rate, single_price, version)

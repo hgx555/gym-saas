@@ -7,6 +7,7 @@
 | `md2docx.py` | 把 `docs/` 下的 Markdown 渲染成带样式的 Word（封面/标题/表格/代码块），改完 md 重跑一次即可 | ✅ 已有 |
 | `init-db.ps1` | **一键建库**：自动找 `mysql.exe`，依次执行 `schema.sql` → `seed.sql` → `demo_fixtures.sql`，最后自检表数 | ✅ 新增（已实跑） |
 | `start-mysql.ps1` | **MySQL 启停**（ZIP 便携版）：`-Stop` 停止、`-Install` 注册为服务（需管理员） | ✅ 新增（已实跑） |
+| `start-frontend.ps1` | **前端启动**：默认关 mock 连真后端，缺依赖自动安装；`-WithMock` / `-Background` / `-CheckOnly` | ✅ 新增（已实跑） |
 | `check_acceptance.py` | 读取 `acceptance_cases.csv`，逐条调后端接口比对结果，输出通过/失败表 | ✅ 新增（已实跑） |
 | `acceptance_cases.csv` | 47 组验收数据（含 11 组拔尖功能），覆盖 V1–V13 + 权限矩阵 | ✅ 新增 |
 | `exploratory_test.py` | **真实用户模拟**：4 个角色逐个功能点一遍 + 故意输错（缺参/类型错/越权/超长/注入/畸形 JSON/错方法/伪造 token），126 个场景，自动判定并生成缺陷明细 | ✅ 新增（已实跑） |
