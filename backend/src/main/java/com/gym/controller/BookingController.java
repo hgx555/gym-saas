@@ -53,11 +53,14 @@ public class BookingController {
         return R.ok(bookingService.cancel(id, note, actorMemberId));
     }
 
-    @Operation(summary = "确认上课")
+    @Operation(summary = "确认上课（教练只能确认自己的课）")
     @PostMapping("/{id}/complete")
     @RequireRole({"COACH", "MANAGER"})
-    public R<Booking> complete(@PathVariable Long id) {
-        return R.ok(bookingService.complete(id));
+    public R<Booking> complete(@PathVariable Long id, HttpServletRequest request) {
+        // 教练角色传入自己的 coachId 做归属校验；店长传 null 表示不受限
+        Long actorCoachId = "COACH".equals(currentUser.role(request))
+                ? currentUser.requireCoachId(request) : null;
+        return R.ok(bookingService.complete(id, actorCoachId));
     }
 
     @Operation(summary = "预约列表（会员看本人，教练看本人，店长看全部）")

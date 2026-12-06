@@ -34,17 +34,20 @@ public class FreezeService {
     private final SysConfigService configService;
     private final TransactionTemplate transactionTemplate;
     private final AuditService auditService;
+    private final TimeService timeService;
 
     public FreezeService(FreezeRequestMapper freezeMapper,
                          MemberCardMapper cardMapper,
                          SysConfigService configService,
                          PlatformTransactionManager transactionManager,
-                         AuditService auditService) {
+                         AuditService auditService,
+                         TimeService timeService) {
         this.freezeMapper = freezeMapper;
         this.cardMapper = cardMapper;
         this.configService = configService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.auditService = auditService;
+        this.timeService = timeService;
     }
 
     public FreezeResult apply(FreezeApplyRequest req, Long operatorId, Long actorMemberId) {
@@ -152,9 +155,10 @@ public class FreezeService {
         record.setStartDate(start);
         record.setEndDate(end);
         record.setDays(days);
-        record.setAppliedAt(java.time.LocalDateTime.now());
+        // 红线：所有"当前时间"必须走 TimeService，否则模拟时钟下留痕时间对不上
+        record.setAppliedAt(timeService.now());
         record.setApprovedBy(operatorId);
-        record.setApprovedAt(java.time.LocalDateTime.now());
+        record.setApprovedAt(timeService.now());
         return record;
     }
 

@@ -51,9 +51,16 @@ public class CardService {
             throw new BizException(40400, "卡类型不存在或已停用");
         }
 
-        LocalDate start = (req.getStartDate() == null || req.getStartDate().isBlank())
-                ? timeService.today()
-                : LocalDate.parse(req.getStartDate());
+        LocalDate start;
+        if (req.getStartDate() == null || req.getStartDate().isBlank()) {
+            start = timeService.today();
+        } else {
+            try {
+                start = LocalDate.parse(req.getStartDate().trim());
+            } catch (Exception e) {
+                throw new BizException(40000, "开始日期格式应为 yyyy-MM-dd");
+            }
+        }
         int validDays = type.getValidDays() == null ? 365 : type.getValidDays();
         LocalDate expire = start.plusDays(validDays);
 
