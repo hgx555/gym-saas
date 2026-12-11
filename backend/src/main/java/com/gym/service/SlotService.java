@@ -31,6 +31,11 @@ public class SlotService {
         if (!end.isAfter(start)) {
             throw new BizException(40000, "结束时间必须晚于开始时间");
         }
+        // REQ-F-010：时长 30~180 分钟
+        long minutes = java.time.Duration.between(start, end).toMinutes();
+        if (minutes < 30 || minutes > 180) {
+            throw new BizException(40000, "时段时长需在 30~180 分钟之间，当前 " + minutes + " 分钟");
+        }
 
         Long overlap = slotMapper.selectCount(new QueryWrapper<CoachSlot>()
                 .eq("coach_id", req.getCoachId())

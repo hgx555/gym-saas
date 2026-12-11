@@ -1,11 +1,10 @@
 /**
  * 前端环境开关。
  *
- * 为什么不只依赖 .env 文件：
- * - 仓库 .gitignore 会忽略所有 .env.* 文件，新克隆的同学拿不到 .env.development；
- * - 因此开发模式默认启用 mock，保证“拉下来就能看到页面”；
- * - 需要连真实后端时：`VITE_USE_MOCK=false npm run dev`；
- * - 生产构建 DEV=false，默认关闭 mock，不会把演示数据带到线上。
+ * 默认连真实后端（mock 关闭）：
+ * - 演示和验收必须看真数据，mock 一旦忘了关，页面上的数字全是编的；
+ * - 需要脱离后端调试页面时，显式开：`VITE_USE_MOCK=true npm run dev`；
+ * - 生产构建 DEV=false，永远关闭 mock。
  */
 export const USE_MOCK =
-  import.meta.env.DEV && import.meta.env.VITE_USE_MOCK !== 'false'
+  import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true'

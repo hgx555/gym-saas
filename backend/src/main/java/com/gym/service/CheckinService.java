@@ -38,16 +38,19 @@ public class CheckinService {
     private final FreezeRequestMapper freezeMapper;
     private final TimeService timeService;
     private final AuditService auditService;
+    private final CardStatusService cardStatusService;
 
     public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
                           MemberMapper memberMapper, FreezeRequestMapper freezeMapper,
-                          TimeService timeService, AuditService auditService) {
+                          TimeService timeService, AuditService auditService,
+                          CardStatusService cardStatusService) {
         this.cardMapper = cardMapper;
         this.recordMapper = recordMapper;
         this.memberMapper = memberMapper;
         this.freezeMapper = freezeMapper;
         this.timeService = timeService;
         this.auditService = auditService;
+        this.cardStatusService = cardStatusService;
     }
 
     @Transactional
@@ -76,6 +79,8 @@ public class CheckinService {
                     "FROZEN".equals(card.getStatus()) ? "会籍冻结中，暂不能入场" : "卡状态异常，不能入场");
         }
         if (CardPolicy.isExpired(card, today)) {
+            // REQ-F-005：过期同时置 EXPIRED（独立事务，避免随本次核销回滚）
+            cardStatusService.mark(card.getId(), "EXPIRED");
             throw new BizException(40900, "会籍已于 " + card.getExpireDate() + " 到期");
         }
         // 冻结区间内不得入场（REQ-F-020）：冻结只顺延到期日，不改 status，
@@ -99,6 +104,8 @@ public class CheckinService {
         switch (card.getCategory()) {
             case CardPolicy.CATEGORY_COUNT -> {
                 if (!CardPolicy.hasTimes(card)) {
+                    // REQ-F-003：次数用尽置 USED_UP
+                    cardStatusService.mark(card.getId(), "USED_UP");
                     throw new BizException(40900, "次数已用尽，请联系前台续卡");
                 }
                 consumeType = "TIMES";

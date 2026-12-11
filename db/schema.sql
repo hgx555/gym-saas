@@ -1,4 +1,4 @@
-﻿-- ============================================================
+-- ============================================================
 -- 健身房 SaaS 管理系统 —— 数据库结构（MySQL 8.0）
 -- 字符集统一 utf8mb4；金额统一 DECIMAL(10,2)；时间统一 DATETIME
 --
@@ -213,7 +213,9 @@ CREATE TABLE IF NOT EXISTS booking (
   -- 取消后的记录仍占用唯一键，会导致“取消后无法再次预约同一时段”。
   -- 防重复预约改为：应用层按 status IN (BOOKED, COMPLETED) 判定 + 时段行的 booked 乐观更新串行化。
   KEY idx_slot_member (slot_id, member_id),
-  KEY idx_member_status (member_id, status)
+  KEY idx_member_status (member_id, status),
+  -- 爽约结算每 10 分钟扫 status='BOOKED' AND class_start_at < now
+  KEY idx_status_start (status, class_start_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='私教预约';
 
 -- ------------------------------------------------------------
@@ -253,7 +255,9 @@ CREATE TABLE IF NOT EXISTS freeze_request (
   updated_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_card_date (member_card_id, start_date, end_date),
-  KEY idx_member (member_id)
+  KEY idx_member (member_id),
+  -- 预约时按「会员 + 已批准 + 区间」判定是否在冻结期内
+  KEY idx_member_status_start (member_id, status, start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='冻结申请';
 
 -- ------------------------------------------------------------

@@ -74,8 +74,8 @@
             type="info"
             :closable="false"
             show-icon
-            title="后端 v1 口径"
-            description="提交即 APPROVED 并顺延到期日；被拒会写 REJECTED 留痕。"
+            title="审批流程"
+            description="提交后为「待审批」，到期日不变；店长批准后才按实际天数顺延。被拒会记为「已拒绝」。"
           />
         </el-card>
       </el-col>
@@ -98,7 +98,7 @@
             <el-table-column prop="days" label="天数" width="70" align="center" />
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'APPROVED' ? 'success' : 'warning'" size="small">
+                <el-tag :type="statusTagType(row.status)" size="small">
                   {{ freezeStatusLabel(row.status) }}
                 </el-tag>
               </template>
@@ -139,8 +139,18 @@ function freezeStatusLabel(status) {
   return {
     PENDING: '待审批',
     APPROVED: '已生效',
-    REJECTED: '已拒绝'
+    REJECTED: '已拒绝',
+    UNFROZEN: '已解冻'
   }[status] || status
+}
+
+function statusTagType(status) {
+  return {
+    PENDING: 'warning',
+    APPROVED: 'success',
+    REJECTED: 'danger',
+    UNFROZEN: 'info'
+  }[status] || 'info'
 }
 
 function cardNo(cardId) {
@@ -184,7 +194,7 @@ async function submit() {
       endDate: form.endDate
     })
     lastResult.value = data
-    ElMessage.success(`冻结成功，新到期日 ${data.newExpireDate}`)
+    ElMessage.success('申请已提交，等待店长审批')
     form.startDate = ''
     form.endDate = ''
     await loadAll()

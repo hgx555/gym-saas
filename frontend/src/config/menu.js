@@ -42,6 +42,8 @@ export const MENU_GROUPS = [
     title: '店长工作台',
     roles: ['MANAGER'],
     items: [
+      { path: '/manager/dashboard', title: '经营看板', roles: ['MANAGER'] },
+      { path: '/manager/freeze-audit', title: '冻结审批', roles: ['MANAGER'] },
       { path: '/manager/commissions', title: '工资预览', roles: ['MANAGER'] },
       { path: '/manager/config', title: '参数配置', roles: ['MANAGER'] },
       { path: '/manager/clock', title: '时间面板', roles: ['MANAGER'] },

@@ -65,6 +65,18 @@ const routes = [
         meta: { title: '体测档案', roles: ['MEMBER', 'COACH', 'RECEPTION'] }
       },
       {
+        path: 'manager/dashboard',
+        name: 'manager-dashboard',
+        component: () => import('../views/manager/DashboardView.vue'),
+        meta: { title: '经营看板', roles: ['MANAGER'] }
+      },
+      {
+        path: 'manager/freeze-audit',
+        name: 'manager-freeze-audit',
+        component: () => import('../views/manager/FreezeAuditView.vue'),
+        meta: { title: '冻结审批', roles: ['MANAGER'] }
+      },
+      {
         path: 'manager/commissions',
         name: 'manager-commissions',
         component: () => import('../views/manager/CommissionView.vue'),
