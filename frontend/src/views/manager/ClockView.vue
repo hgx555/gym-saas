@@ -68,15 +68,32 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { getClock, setClock } from '../../api/system'
+import { fmtClock, startSecondTicker } from '../../utils/clock'
 
 const clock = ref({ mode: 'MOCK', currentTime: '' })
 const mode = ref('MOCK')
 const fixedDatetime = ref('2026-12-01 09:00:00')
 const saving = ref(false)
+
+let stopTicker = null
+let baseServerMs = 0
+let baseLocalMs = 0
+
+function parseMs(text) {
+  if (!text) return 0
+  const ms = Date.parse(String(text).replace(' ', 'T'))
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+/** 真实模式按整秒推进；模拟模式是业务固定时刻，不推进 */
+function tick() {
+  if (mode.value !== 'REAL' || !baseServerMs) return
+  clock.value = { ...clock.value, currentTime: fmtClock(baseServerMs + (Date.now() - baseLocalMs)) }
+}
 
 async function load() {
   try {
@@ -84,6 +101,10 @@ async function load() {
     clock.value = data
     mode.value = data.mode || 'MOCK'
     fixedDatetime.value = data.currentTime || fixedDatetime.value
+    // 优先用毫秒基准，避免秒级字符串带来的不到 1 秒偏差（与顶栏保持一致）
+    baseServerMs = Number(data.epochMillis) || parseMs(data.currentTime)
+    baseLocalMs = Date.now()
+    if (baseServerMs) clock.value = { ...clock.value, currentTime: fmtClock(baseServerMs) }
   } catch (e) {
     // 拦截器已提示
   }
@@ -118,7 +139,14 @@ async function save() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  stopTicker = startSecondTicker(tick)
+})
+
+onBeforeUnmount(() => {
+  if (stopTicker) stopTicker()
+})
 </script>
 
 <style scoped>

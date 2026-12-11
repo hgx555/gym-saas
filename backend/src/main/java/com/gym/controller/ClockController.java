@@ -60,6 +60,9 @@ public class ClockController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("mode", timeService.modeName());
         data.put("currentTime", timeService.now().format(FMT));
+        // 精度到毫秒的基准，供前端每秒推进（currentTime 只有秒，推进会有不到 1 秒的偏差）
+        data.put("epochMillis", timeService.now()
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
         data.put("fixedDatetime", timeService.fixedDateTime() == null
                 ? null
                 : timeService.fixedDateTime().format(FMT));

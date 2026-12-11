@@ -31,6 +31,9 @@ public class HealthController {
         data.put("status", "UP");
         data.put("app", "gym-backend");
         data.put("serverTime", timeService.now().toString());
+        // 顶栏时间用它做基准：LocalDateTime 字符串会被截断到秒，毫秒级偏移才准
+        data.put("epochMillis", timeService.now()
+                .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli());
         data.put("clockMode", timeService.modeName());
         return R.ok(data);
     }
