@@ -3,31 +3,32 @@ package com.gym.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.gym.common.BizException;
+import com.gym.config.TimeService;
+import com.gym.dto.FreezeApplyRequest;
+import com.gym.dto.FreezeResult;
 import com.gym.entity.FreezeRequest;
 import com.gym.entity.MemberCard;
 import com.gym.mapper.FreezeRequestMapper;
 import com.gym.mapper.MemberCardMapper;
-import com.gym.dto.FreezeApplyRequest;
-import com.gym.dto.FreezeResult;
-import com.gym.config.TimeService;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 会籍冻结与到期日顺延（UNIT-06，REQ-F-020～023）。
+ * 会籍冻结（UNIT-06，REQ-F-020～023）。
  *
- * 规则：每年最多 3 次、每次 1～30 天、区间不得重叠、第 4 次拒绝；
- * 顺延：expire_date += 实际冻结天数，原值保留在 original_expire_date。
- *
- * 被拒的申请也会写一条 REJECTED 记录留痕，因此校验放在事务之外，
- * 只有“通过”才进事务（插入 + 顺延要么都成、要么都不成）。
+ * 流程：会员提交申请 → status=PENDING（此时不动到期日）→ 店长批准（顺延到期日）/ 驳回；
+ * 已批准的冻结支持“提前解冻”：只顺延实际冻结的天数，剩余天数退回。
  */
 @Service
 public class FreezeService {
+
+    private static final Logger log = LoggerFactory.getLogger(FreezeService.class);
 
     private final FreezeRequestMapper freezeMapper;
     private final MemberCardMapper cardMapper;
@@ -50,6 +51,7 @@ public class FreezeService {
         this.timeService = timeService;
     }
 
+    /** 提交申请：只落 PENDING，到期日保持不变，等店长审批。 */
     public FreezeResult apply(FreezeApplyRequest req, Long operatorId, Long actorMemberId) {
         MemberCard card = cardMapper.selectById(req.getMemberCardId());
         if (card == null) {
@@ -91,32 +93,137 @@ public class FreezeService {
             throw reject(card, start, end, days, operatorId, "与已有冻结区间重叠，请调整日期");
         }
 
+        FreezeRequest record = newRequest(card, start, end, days, operatorId);
+        record.setStatus("PENDING");
+        freezeMapper.insert(record);
+        auditService.record(operatorId, "FREEZE_APPLY", "freeze_request", record.getId(),
+                "cardId=" + card.getId() + ",days=" + days + ",range=" + start + "~" + end);
+
+        FreezeResult result = new FreezeResult();
+        result.setFreezeId(record.getId());
+        result.setDays(days);
+        result.setOldExpireDate(card.getExpireDate());
+        result.setNewExpireDate(card.getExpireDate() == null ? null : card.getExpireDate().plusDays(days));
+        result.setUsedThisYear((int) used);
+        result.setMaxTimesPerYear(maxTimes);
+        return result;
+    }
+
+    /** 店长批准：把到期日顺延 days 天。 */
+    public FreezeResult approve(Long freezeId, Long operatorId) {
+        FreezeRequest record = require(freezeId);
+        if (!"PENDING".equals(record.getStatus())) {
+            throw new BizException(40900, "该申请当前状态不可审批（" + record.getStatus() + "）");
+        }
+        MemberCard card = cardMapper.selectById(record.getMemberCardId());
+        if (card == null) {
+            throw new BizException(40400, "会员卡不存在");
+        }
+        // 卡已挂失/退卡/作废时，顺延到期日没有意义
+        if (!"ACTIVE".equals(card.getStatus())) {
+            throw new BizException(40900, "卡状态为 " + card.getStatus() + "，不能批准冻结");
+        }
+
         return transactionTemplate.execute(status -> {
             LocalDate oldExpire = card.getExpireDate();
-            LocalDate newExpire = oldExpire.plusDays(days);
+            LocalDate newExpire = oldExpire.plusDays(record.getDays());
 
-            FreezeRequest record = newRequest(card, start, end, days, operatorId);
-            record.setStatus("APPROVED");
-            freezeMapper.insert(record);
+            freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                    .eq("id", record.getId())
+                    .set("status", "APPROVED")
+                    .set("approved_by", operatorId)
+                    .set("approved_at", timeService.now()));
 
-            UpdateWrapper<MemberCard> update = new UpdateWrapper<MemberCard>()
+            cardMapper.update(null, new UpdateWrapper<MemberCard>()
                     .eq("id", card.getId())
                     .set("expire_date", newExpire)
                     .set("original_expire_date",
-                            card.getOriginalExpireDate() == null ? oldExpire : card.getOriginalExpireDate());
-            cardMapper.update(null, update);
+                            card.getOriginalExpireDate() == null ? oldExpire : card.getOriginalExpireDate()));
+
+            auditService.record(operatorId, "FREEZE_APPROVE", "freeze_request", record.getId(),
+                    "cardId=" + card.getId() + ",days=" + record.getDays()
+                            + ",old=" + oldExpire + ",new=" + newExpire);
 
             FreezeResult result = new FreezeResult();
             result.setFreezeId(record.getId());
-            result.setDays(days);
+            result.setDays(record.getDays());
             result.setOldExpireDate(oldExpire);
             result.setNewExpireDate(newExpire);
-            result.setUsedThisYear((int) used + 1);
-            result.setMaxTimesPerYear(maxTimes);
-            auditService.record(operatorId, "FREEZE_APPROVE", "freeze_request", record.getId(),
-                    "cardId=" + card.getId() + ",days=" + days + ",old=" + oldExpire + ",new=" + newExpire);
+            result.setUsedThisYear((int) countApproved(card.getId(), oldExpire.getYear()));
+            result.setMaxTimesPerYear(configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3));
             return result;
         });
+    }
+
+    /** 店长驳回。 */
+    public FreezeRequest reject(Long freezeId, String reason, Long operatorId) {
+        FreezeRequest record = require(freezeId);
+        if (!"PENDING".equals(record.getStatus())) {
+            throw new BizException(40900, "该申请当前状态不可审批（" + record.getStatus() + "）");
+        }
+        freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                .eq("id", freezeId)
+                .set("status", "REJECTED")
+                .set("reject_reason", reason == null || reason.isBlank() ? "店长驳回" : reason)
+                .set("approved_by", operatorId)
+                .set("approved_at", timeService.now()));
+        auditService.record(operatorId, "FREEZE_REJECT", "freeze_request", freezeId,
+                "reason=" + reason);
+        return freezeMapper.selectById(freezeId);
+    }
+
+    /**
+     * 提前解冻：只把「实际冻结天数」计入顺延，剩余天数退回。
+     * 例：申请 12-11~12-20（10 天），12-15 解冻 → 实际 5 天，到期日只加 5。
+     */
+    public FreezeResult unfreeze(Long freezeId, Long operatorId) {
+        FreezeRequest record = require(freezeId);
+        if (!"APPROVED".equals(record.getStatus())) {
+            throw new BizException(40900, "只有已批准的冻结可以解冻");
+        }
+        LocalDate today = timeService.today();
+        if (today.isAfter(record.getEndDate())) {
+            throw new BizException(40900, "该冻结已于 " + record.getEndDate() + " 结束，无需解冻");
+        }
+        long usedDays = ChronoUnit.DAYS.between(record.getStartDate(), today) + 1;
+        int remainDays = (int) (record.getDays() - usedDays);
+        if (remainDays <= 0) {
+            throw new BizException(40900, "已无剩余冻结天数，无需解冻");
+        }
+
+        MemberCard card = cardMapper.selectById(record.getMemberCardId());
+        return transactionTemplate.execute(status -> {
+            LocalDate oldExpire = card.getExpireDate();
+            LocalDate newExpire = oldExpire.minusDays(remainDays);
+
+            freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                    .eq("id", freezeId)
+                    .set("status", "UNFROZEN")
+                    .set("end_date", today.minusDays(1))
+                    .set("days", usedDays));
+
+            cardMapper.update(null, new UpdateWrapper<MemberCard>()
+                    .eq("id", card.getId())
+                    .set("expire_date", newExpire));
+
+            auditService.record(operatorId, "FREEZE_UNFREEZE", "freeze_request", freezeId,
+                    "cardId=" + card.getId() + ",usedDays=" + usedDays
+                            + ",refundDays=" + remainDays + ",old=" + oldExpire + ",new=" + newExpire);
+
+            FreezeResult result = new FreezeResult();
+            result.setFreezeId(freezeId);
+            result.setDays((int) usedDays);
+            result.setOldExpireDate(oldExpire);
+            result.setNewExpireDate(newExpire);
+            result.setUsedThisYear((int) countApproved(card.getId(), oldExpire.getYear()));
+            result.setMaxTimesPerYear(configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3));
+            return result;
+        });
+    }
+
+    public List<FreezeRequest> pending() {
+        return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
+                .eq("status", "PENDING").orderByAsc("id"));
     }
 
     public List<FreezeRequest> history(Long memberCardId, Long actorMemberId) {
@@ -130,6 +237,14 @@ public class FreezeService {
                 .eq("member_card_id", memberCardId).orderByDesc("id"));
     }
 
+    private FreezeRequest require(Long freezeId) {
+        FreezeRequest record = freezeMapper.selectById(freezeId);
+        if (record == null) {
+            throw new BizException(40400, "冻结申请不存在");
+        }
+        return record;
+    }
+
     private long countApproved(Long cardId, int year) {
         Long count = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
                 .eq("member_card_id", cardId)
@@ -138,11 +253,11 @@ public class FreezeService {
         return count == null ? 0 : count;
     }
 
-    /** 区间交集：已有.start <= 新.end 且 已有.end >= 新.start */
+    /** 区间交集：已有.start <= 新.end 且 已有.end >= 新.start（PENDING 与 APPROVED 都算占用）。 */
     private long countOverlap(Long cardId, LocalDate start, LocalDate end) {
         Long count = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
                 .eq("member_card_id", cardId)
-                .eq("status", "APPROVED")
+                .in("status", "PENDING", "APPROVED")
                 .le("start_date", end)
                 .ge("end_date", start));
         return count == null ? 0 : count;
@@ -157,19 +272,15 @@ public class FreezeService {
         record.setDays(days);
         // 红线：所有"当前时间"必须走 TimeService，否则模拟时钟下留痕时间对不上
         record.setAppliedAt(timeService.now());
-        record.setApprovedBy(operatorId);
-        record.setApprovedAt(timeService.now());
         return record;
     }
 
-    /** 写一条被拒记录并返回待抛出的异常（不在事务内，保证留痕）。 */
+    /** 校验不通过时也写一条 REJECTED 留痕，便于演示 V4 的证据。 */
     private BizException reject(MemberCard card, LocalDate start, LocalDate end, int days,
                                 Long operatorId, String reason) {
         FreezeRequest record = newRequest(card, start, end, days, operatorId);
         record.setStatus("REJECTED");
         record.setRejectReason(reason);
-        record.setApprovedBy(null);
-        record.setApprovedAt(null);
         freezeMapper.insert(record);
         auditService.record(operatorId, "FREEZE_REJECT", "freeze_request", record.getId(),
                 "cardId=" + card.getId() + ",reason=" + reason);

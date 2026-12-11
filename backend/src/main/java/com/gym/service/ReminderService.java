@@ -78,6 +78,8 @@ public class ReminderService {
         event.put("members", members);
         event.put("existingKeys", existingKeys);
         event.put("traceId", TraceIdHolder.get());
+        // 标记为手动触发：云函数只在这种情况使用 event.members，定时触发则读 OBS 快照
+        event.put("source", "MANUAL");
 
         JsonNode response = cloudClient.invokeReminder(event);
         int created = response.path("created").asInt();
@@ -121,6 +123,39 @@ public class ReminderService {
      * 它只能读 OBS 里的 snapshots/latest.json。写失败不影响本次手动触发，
      * 但定时任务会拿不到数据（云函数会明确返回 warning）。
      */
+    /**
+     * 每天 08:00 自动执行一次提醒（与店长手动触发走同一个 run()、同一个云函数）。
+     *
+     * 为什么后端也排一次：定时触发器只能调用云函数，函数够不着本地 MySQL，
+     * 光靠它生成的 keys 不会落库、页面就看不到；这里由后端在 08:00 调同一个函数并把结果落库，
+     * 保证“每日生成 + 页面可见 + 与手动结果一致”。
+     */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 0 8 * * ?")
+    public void dailyRun() {
+        try {
+            Map<String, Object> result = run(null);
+            log.info("每日自动提醒完成：{}", result);
+        } catch (RuntimeException e) {
+            log.warn("每日自动提醒失败：{}", e.getMessage());
+        }
+    }
+
+    /**
+     * 每日 00:05 刷新 OBS 快照（REQ-F-040 / 任务书第三节第 7 条）。
+     *
+     * 云函数的定时触发器不传 members，只能读 snapshots/latest.json；
+     * 没有这一步，“每日任务”读到的还是上一次手动触发写下的旧日期。
+     */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 5 0 * * ?")
+    public void refreshDailySnapshot() {
+        try {
+            List<Map<String, Object>> members = buildMemberSnapshot();
+            writeSnapshot(timeService.today(), members);
+        } catch (RuntimeException e) {
+            log.warn("每日快照刷新失败：{}", e.getMessage());
+        }
+    }
+
     private void writeSnapshot(LocalDate today, List<Map<String, Object>> members) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("today", today.toString());

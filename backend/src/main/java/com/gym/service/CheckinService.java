@@ -38,16 +38,25 @@ public class CheckinService {
     private final FreezeRequestMapper freezeMapper;
     private final TimeService timeService;
     private final AuditService auditService;
+    private final CardStatusService cardStatusService;
+    private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
+    private final com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper;
 
     public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
                           MemberMapper memberMapper, FreezeRequestMapper freezeMapper,
-                          TimeService timeService, AuditService auditService) {
+                          TimeService timeService, AuditService auditService,
+                          CardStatusService cardStatusService,
+                          com.gym.mapper.StoreClosureMapper storeClosureMapper,
+                          com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper) {
         this.cardMapper = cardMapper;
         this.recordMapper = recordMapper;
         this.memberMapper = memberMapper;
         this.freezeMapper = freezeMapper;
         this.timeService = timeService;
         this.auditService = auditService;
+        this.cardStatusService = cardStatusService;
+        this.storeClosureMapper = storeClosureMapper;
+        this.balanceLedgerMapper = balanceLedgerMapper;
     }
 
     @Transactional
@@ -71,11 +80,21 @@ public class CheckinService {
         LocalDate today = timeService.today();
         LocalDateTime now = timeService.now();
 
+        // 门店停业期间暂停核销
+        Long closed = storeClosureMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.gym.entity.StoreClosure>()
+                        .eq("status", "ACTIVE").le("start_date", today).ge("end_date", today));
+        if (closed != null && closed > 0) {
+            throw new BizException(40900, "门店停业中，暂停入场");
+        }
+
         if (!"ACTIVE".equals(card.getStatus())) {
             throw new BizException(40900,
                     "FROZEN".equals(card.getStatus()) ? "会籍冻结中，暂不能入场" : "卡状态异常，不能入场");
         }
         if (CardPolicy.isExpired(card, today)) {
+            // REQ-F-005：过期同时置 EXPIRED（独立事务，避免随本次核销回滚）
+            cardStatusService.mark(card.getId(), "EXPIRED");
             throw new BizException(40900, "会籍已于 " + card.getExpireDate() + " 到期");
         }
         // 冻结区间内不得入场（REQ-F-020）：冻结只顺延到期日，不改 status，
@@ -99,6 +118,8 @@ public class CheckinService {
         switch (card.getCategory()) {
             case CardPolicy.CATEGORY_COUNT -> {
                 if (!CardPolicy.hasTimes(card)) {
+                    // REQ-F-003：次数用尽置 USED_UP
+                    cardStatusService.mark(card.getId(), "USED_UP");
                     throw new BizException(40900, "次数已用尽，请联系前台续卡");
                 }
                 consumeType = "TIMES";
@@ -127,6 +148,10 @@ public class CheckinService {
                 .setSql("version = version + 1");
         if (timesAfter != null) {
             update.set("remain_times", timesAfter);
+            // REQ-F-003：这一次扣完即置 USED_UP，不要等下次来才标记
+            if (timesAfter <= 0) {
+                update.set("status", "USED_UP");
+            }
         }
         if (balanceAfter != null) {
             update.set("balance", balanceAfter);
@@ -134,6 +159,20 @@ public class CheckinService {
         int rows = cardMapper.update(null, update);
         if (rows == 0) {
             throw new BizException(40900, "该卡正在被其他操作修改，请重试");
+        }
+
+        // 储值卡消费写余额流水（与充值共用同一张表）
+        if (balanceBefore != null && balanceAfter != null) {
+            com.gym.entity.BalanceLedger ledger = new com.gym.entity.BalanceLedger();
+            ledger.setMemberCardId(card.getId());
+            ledger.setMemberId(card.getMemberId());
+            ledger.setChangeAmount(balanceAfter.subtract(balanceBefore));
+            ledger.setBalanceBefore(balanceBefore);
+            ledger.setBalanceAfter(balanceAfter);
+            ledger.setType("CONSUME");
+            ledger.setOperatorId(operatorId);
+            ledger.setRemark("入场核销");
+            balanceLedgerMapper.insert(ledger);
         }
 
         CheckinRecord record = new CheckinRecord();

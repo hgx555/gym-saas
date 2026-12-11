@@ -6,6 +6,7 @@ import com.gym.common.BizException;
 import com.gym.config.TimeService;
 import com.gym.entity.Booking;
 import com.gym.entity.CoachSlot;
+import com.gym.entity.FreezeRequest;
 import com.gym.mapper.BookingMapper;
 import com.gym.mapper.CoachSlotMapper;
 import java.time.Duration;
@@ -33,25 +34,62 @@ public class BookingService {
     private final SysConfigService configService;
     private final TimeService timeService;
     private final CommissionService commissionService;
+    private final com.gym.mapper.FreezeRequestMapper freezeMapper;
+    private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
+    private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
 
     public BookingService(BookingMapper bookingMapper, CoachSlotMapper slotMapper,
                           CreditService creditService, SysConfigService configService,
-                          TimeService timeService, CommissionService commissionService) {
+                          TimeService timeService, CommissionService commissionService,
+                          com.gym.mapper.FreezeRequestMapper freezeMapper,
+                          com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
+                          com.gym.mapper.StoreClosureMapper storeClosureMapper) {
         this.bookingMapper = bookingMapper;
         this.slotMapper = slotMapper;
         this.creditService = creditService;
         this.configService = configService;
         this.timeService = timeService;
         this.commissionService = commissionService;
+        this.freezeMapper = freezeMapper;
+        this.coachLeaveMapper = coachLeaveMapper;
+        this.storeClosureMapper = storeClosureMapper;
     }
 
     @Transactional
     public Booking book(Long memberId, Long slotId) {
+        // REQ-F-020/023：冻结期间禁止预约（冻结只顺延到期日、不改卡状态，按区间判断）
+        java.time.LocalDate today = timeService.today();
+        Long frozen = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
+                .eq("member_id", memberId)
+                .eq("status", "APPROVED")
+                .le("start_date", today)
+                .ge("end_date", today));
+        if (frozen != null && frozen > 0) {
+            throw new BizException(40900, "会籍冻结中，暂不能预约");
+        }
+
         CoachSlot slot = slotMapper.selectById(slotId);
         if (slot == null) {
             throw new BizException(40400, "时段不存在");
+        }
+        // 门店停业期间不可预约
+        Long closed = storeClosureMapper.selectCount(new QueryWrapper<com.gym.entity.StoreClosure>()
+                .eq("status", "ACTIVE")
+                .le("start_date", slot.getStartAt().toLocalDate())
+                .ge("end_date", slot.getStartAt().toLocalDate()));
+        if (closed != null && closed > 0) {
+            throw new BizException(40900, "门店停业中，暂停预约");
+        }
+        // 教练请假期间不可预约
+        Long onLeave = coachLeaveMapper.selectCount(new QueryWrapper<com.gym.entity.CoachLeave>()
+                .eq("coach_id", slot.getCoachId())
+                .eq("status", "APPROVED")
+                .le("start_date", slot.getStartAt().toLocalDate())
+                .ge("end_date", slot.getStartAt().toLocalDate()));
+        if (onLeave != null && onLeave > 0) {
+            throw new BizException(40900, "该教练当日请假，该时段不可预约");
         }
         if (!"OPEN".equals(slot.getStatus())) {
             throw new BizException(40900, "该时段不可预约");
@@ -195,6 +233,31 @@ public class BookingService {
         }
         qw.orderByDesc("id").last("limit 50");
         return bookingMapper.selectList(qw);
+    }
+
+    /**
+     * 开课后仍未确认的预约置 NO_SHOW（REQ-F-016）。
+     *
+     * 每 10 分钟扫一次，避免把写库塞进 GET /bookings（读接口不应该有副作用）。
+     * 条件更新带 status='BOOKED'，并发重复执行也只会成功一次。
+     */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 */10 * * * ?")
+    public void settleNoShow() {
+        java.time.LocalDateTime now = timeService.now();
+        List<Booking> stale = bookingMapper.selectList(new QueryWrapper<Booking>()
+                .eq("status", "BOOKED")
+                .lt("class_start_at", now)
+                .last("limit 200"));
+        int changed = 0;
+        for (Booking b : stale) {
+            int rows = bookingMapper.update(null,
+                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Booking>()
+                            .eq("id", b.getId()).eq("status", "BOOKED").set("status", "NO_SHOW"));
+            changed += rows;
+        }
+        if (changed > 0) {
+            log.info("爽约结算：{} 条预约置为 NO_SHOW", changed);
+        }
     }
 
     private String nextBookingNo() {

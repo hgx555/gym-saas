@@ -105,6 +105,11 @@ public class AssessmentService {
         return assessment;
     }
 
+    /** 供“不泄露存在性”的判定使用：不存在返回 null，由调用方决定回 40300 还是 40400。 */
+    public FitnessAssessment findByIdOrNull(Long id) {
+        return assessmentMapper.selectById(id);
+    }
+
     public Map<String, Object> detail(Long id) {
         FitnessAssessment assessment = require(id);
         AssessmentAttachment attachment = attachmentOf(id);

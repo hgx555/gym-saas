@@ -19,11 +19,20 @@ TRUNCATE TABLE coach_slot;
 TRUNCATE TABLE freeze_request;
 TRUNCATE TABLE commission;
 TRUNCATE TABLE biz_reminder;
+TRUNCATE TABLE card_refund;
+TRUNCATE TABLE card_replacement;
+TRUNCATE TABLE salary_slip;
+TRUNCATE TABLE balance_ledger;
 TRUNCATE TABLE member_card;
 -- 拔尖功能（体测/附件/审计）也要清，否则 V6/V7/V8 的心率 101 历史会污染下一轮验收
 TRUNCATE TABLE assessment_attachment;
 TRUNCATE TABLE fitness_assessment;
 TRUNCATE TABLE sys_audit_log;
+TRUNCATE TABLE store_closure_slot;
+TRUNCATE TABLE store_closure;
+TRUNCATE TABLE coach_notice;
+TRUNCATE TABLE coach_leave;
+TRUNCATE TABLE member_notice;
 TRUNCATE TABLE member;
 
 SET FOREIGN_KEY_CHECKS = 1;

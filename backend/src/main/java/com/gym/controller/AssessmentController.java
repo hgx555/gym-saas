@@ -70,21 +70,25 @@ public class AssessmentController {
     @GetMapping("/{id}")
     public R<Map<String, Object>> detail(@PathVariable Long id, HttpServletRequest request) {
         Long actorMemberId = currentUser.memberIdOrNull(request);
-        Map<String, Object> data = assessmentService.detail(id);
-        FitnessAssessment assessment = (FitnessAssessment) data.get("assessment");
-        if (actorMemberId != null && !actorMemberId.equals(assessment.getMemberId())) {
-            throw new com.gym.common.BizException(40300, "无权查看他人的体测档案");
+        // REQ-F-015：不泄露资源是否存在——会员问不属于自己的档案，一律 40300
+        if (actorMemberId != null) {
+            FitnessAssessment a = assessmentService.findByIdOrNull(id);
+            if (a == null || !actorMemberId.equals(a.getMemberId())) {
+                throw new com.gym.common.BizException(40300, "无权查看他人的体测档案");
+            }
         }
-        return R.ok(data);
+        return R.ok(assessmentService.detail(id));
     }
 
     @Operation(summary = "建议与版本历史")
     @GetMapping("/{id}/history")
     public R<List<FitnessAssessment>> history(@PathVariable Long id, HttpServletRequest request) {
         Long actorMemberId = currentUser.memberIdOrNull(request);
-        FitnessAssessment assessment = assessmentService.require(id);
-        if (actorMemberId != null && !actorMemberId.equals(assessment.getMemberId())) {
-            throw new com.gym.common.BizException(40300, "无权查看他人的体测档案");
+        if (actorMemberId != null) {
+            FitnessAssessment a = assessmentService.findByIdOrNull(id);
+            if (a == null || !actorMemberId.equals(a.getMemberId())) {
+                throw new com.gym.common.BizException(40300, "无权查看他人的体测档案");
+            }
         }
         return R.ok(assessmentService.history(id));
     }

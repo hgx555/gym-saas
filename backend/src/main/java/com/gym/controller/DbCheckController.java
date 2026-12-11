@@ -28,8 +28,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/system")
 public class DbCheckController {
 
-    /** schema.sql 里建的表数量，改表结构时同步改这里（14 张基础 + 3 张拔尖 = 17） */
-    private static final int EXPECTED_TABLES = 17;
+    /** schema.sql 里建的表数量，改表结构时同步改这里（14 基础 + 3 拔尖 + 2 请假/通知 + 2 停业/教练通知 + 1 停业时段映射 + 1 余额流水 + 3 退卡/补卡/工资单 = 26） */
+    private static final int EXPECTED_TABLES = 26;
 
     private final JdbcTemplate jdbcTemplate;
 
