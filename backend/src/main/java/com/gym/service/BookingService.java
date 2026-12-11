@@ -35,13 +35,17 @@ public class BookingService {
     private final TimeService timeService;
     private final CommissionService commissionService;
     private final com.gym.mapper.FreezeRequestMapper freezeMapper;
+    private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
+    private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
 
     public BookingService(BookingMapper bookingMapper, CoachSlotMapper slotMapper,
                           CreditService creditService, SysConfigService configService,
                           TimeService timeService, CommissionService commissionService,
-                          com.gym.mapper.FreezeRequestMapper freezeMapper) {
+                          com.gym.mapper.FreezeRequestMapper freezeMapper,
+                          com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
+                          com.gym.mapper.StoreClosureMapper storeClosureMapper) {
         this.bookingMapper = bookingMapper;
         this.slotMapper = slotMapper;
         this.creditService = creditService;
@@ -49,6 +53,8 @@ public class BookingService {
         this.timeService = timeService;
         this.commissionService = commissionService;
         this.freezeMapper = freezeMapper;
+        this.coachLeaveMapper = coachLeaveMapper;
+        this.storeClosureMapper = storeClosureMapper;
     }
 
     @Transactional
@@ -67,6 +73,23 @@ public class BookingService {
         CoachSlot slot = slotMapper.selectById(slotId);
         if (slot == null) {
             throw new BizException(40400, "时段不存在");
+        }
+        // 门店停业期间不可预约
+        Long closed = storeClosureMapper.selectCount(new QueryWrapper<com.gym.entity.StoreClosure>()
+                .eq("status", "ACTIVE")
+                .le("start_date", slot.getStartAt().toLocalDate())
+                .ge("end_date", slot.getStartAt().toLocalDate()));
+        if (closed != null && closed > 0) {
+            throw new BizException(40900, "门店停业中，暂停预约");
+        }
+        // 教练请假期间不可预约
+        Long onLeave = coachLeaveMapper.selectCount(new QueryWrapper<com.gym.entity.CoachLeave>()
+                .eq("coach_id", slot.getCoachId())
+                .eq("status", "APPROVED")
+                .le("start_date", slot.getStartAt().toLocalDate())
+                .ge("end_date", slot.getStartAt().toLocalDate()));
+        if (onLeave != null && onLeave > 0) {
+            throw new BizException(40900, "该教练当日请假，该时段不可预约");
         }
         if (!"OPEN".equals(slot.getStatus())) {
             throw new BizException(40900, "该时段不可预约");

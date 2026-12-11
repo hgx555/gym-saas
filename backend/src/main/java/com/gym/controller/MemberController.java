@@ -28,17 +28,23 @@ public class MemberController {
 
     private final MemberService memberService;
     private final CurrentUserService currentUser;
+    private final com.gym.service.AuditService auditService;
 
-    public MemberController(MemberService memberService, CurrentUserService currentUser) {
+    public MemberController(MemberService memberService, CurrentUserService currentUser,
+                            com.gym.service.AuditService auditService) {
         this.memberService = memberService;
         this.currentUser = currentUser;
+        this.auditService = auditService;
     }
 
     @Operation(summary = "建档")
     @PostMapping
     @RequireRole({"RECEPTION", "MANAGER"})
-    public R<Member> create(@Valid @RequestBody MemberCreateRequest req) {
-        return R.ok(memberService.create(req));
+    public R<Member> create(@Valid @RequestBody MemberCreateRequest req, HttpServletRequest request) {
+        Member member = memberService.create(req);
+        auditService.record((Long) request.getAttribute(com.gym.interceptor.AuthInterceptor.ATTR_USER_ID),
+                "MEMBER_CREATE", "member", member.getId(), "memberNo=" + member.getMemberNo());
+        return R.ok(member);
     }
 
     /**

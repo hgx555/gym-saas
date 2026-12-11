@@ -29,10 +29,13 @@ public class SlotController {
 
     private final SlotService slotService;
     private final CurrentUserService currentUser;
+    private final com.gym.service.AuditService auditService;
 
-    public SlotController(SlotService slotService, CurrentUserService currentUser) {
+    public SlotController(SlotService slotService, CurrentUserService currentUser,
+                          com.gym.service.AuditService auditService) {
         this.slotService = slotService;
         this.currentUser = currentUser;
+        this.auditService = auditService;
     }
 
     /** 教练只能发布自己的时段（REQ-F-015）；店长可代任意教练发布。 */
@@ -47,7 +50,11 @@ public class SlotController {
             }
             req.setCoachId(selfCoachId);
         }
-        return R.ok(slotService.publish(req));
+        CoachSlot slot = slotService.publish(req);
+        auditService.record((Long) request.getAttribute(com.gym.interceptor.AuthInterceptor.ATTR_USER_ID),
+                "SLOT_PUBLISH", "coach_slot", slot.getId(),
+                "coachId=" + slot.getCoachId() + ",startAt=" + slot.getStartAt());
+        return R.ok(slot);
     }
 
     @Operation(summary = "撤销时段")
@@ -59,7 +66,10 @@ public class SlotController {
                 && !currentUser.requireCoachId(request).equals(slot.getCoachId())) {
             throw new BizException(40300, "只能撤销自己的可约时段");
         }
-        return R.ok(slotService.cancel(id));
+        CoachSlot cancelled = slotService.cancel(id);
+        auditService.record((Long) request.getAttribute(com.gym.interceptor.AuthInterceptor.ATTR_USER_ID),
+                "SLOT_CANCEL", "coach_slot", id, "coachId=" + slot.getCoachId());
+        return R.ok(cancelled);
     }
 
     @Operation(summary = "时段列表")

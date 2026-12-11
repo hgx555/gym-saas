@@ -39,11 +39,15 @@ public class CheckinService {
     private final TimeService timeService;
     private final AuditService auditService;
     private final CardStatusService cardStatusService;
+    private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
+    private final com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper;
 
     public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
                           MemberMapper memberMapper, FreezeRequestMapper freezeMapper,
                           TimeService timeService, AuditService auditService,
-                          CardStatusService cardStatusService) {
+                          CardStatusService cardStatusService,
+                          com.gym.mapper.StoreClosureMapper storeClosureMapper,
+                          com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper) {
         this.cardMapper = cardMapper;
         this.recordMapper = recordMapper;
         this.memberMapper = memberMapper;
@@ -51,6 +55,8 @@ public class CheckinService {
         this.timeService = timeService;
         this.auditService = auditService;
         this.cardStatusService = cardStatusService;
+        this.storeClosureMapper = storeClosureMapper;
+        this.balanceLedgerMapper = balanceLedgerMapper;
     }
 
     @Transactional
@@ -73,6 +79,14 @@ public class CheckinService {
 
         LocalDate today = timeService.today();
         LocalDateTime now = timeService.now();
+
+        // 门店停业期间暂停核销
+        Long closed = storeClosureMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.gym.entity.StoreClosure>()
+                        .eq("status", "ACTIVE").le("start_date", today).ge("end_date", today));
+        if (closed != null && closed > 0) {
+            throw new BizException(40900, "门店停业中，暂停入场");
+        }
 
         if (!"ACTIVE".equals(card.getStatus())) {
             throw new BizException(40900,
@@ -134,6 +148,10 @@ public class CheckinService {
                 .setSql("version = version + 1");
         if (timesAfter != null) {
             update.set("remain_times", timesAfter);
+            // REQ-F-003：这一次扣完即置 USED_UP，不要等下次来才标记
+            if (timesAfter <= 0) {
+                update.set("status", "USED_UP");
+            }
         }
         if (balanceAfter != null) {
             update.set("balance", balanceAfter);
@@ -141,6 +159,20 @@ public class CheckinService {
         int rows = cardMapper.update(null, update);
         if (rows == 0) {
             throw new BizException(40900, "该卡正在被其他操作修改，请重试");
+        }
+
+        // 储值卡消费写余额流水（与充值共用同一张表）
+        if (balanceBefore != null && balanceAfter != null) {
+            com.gym.entity.BalanceLedger ledger = new com.gym.entity.BalanceLedger();
+            ledger.setMemberCardId(card.getId());
+            ledger.setMemberId(card.getMemberId());
+            ledger.setChangeAmount(balanceAfter.subtract(balanceBefore));
+            ledger.setBalanceBefore(balanceBefore);
+            ledger.setBalanceAfter(balanceAfter);
+            ledger.setType("CONSUME");
+            ledger.setOperatorId(operatorId);
+            ledger.setRemark("入场核销");
+            balanceLedgerMapper.insert(ledger);
         }
 
         CheckinRecord record = new CheckinRecord();

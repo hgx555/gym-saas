@@ -41,10 +41,82 @@ const routes = [
         meta: { title: '办卡', roles: ['RECEPTION', 'MANAGER'] }
       },
       {
+        path: 'desk/recharge',
+        name: 'desk-recharge',
+        component: () => import('../views/desk/RechargeView.vue'),
+        meta: { title: '储值卡充值', roles: ['RECEPTION', 'MANAGER'] }
+      },
+      {
+        path: 'desk/refund',
+        name: 'desk-refund',
+        component: () => import('../views/desk/RefundApplyView.vue'),
+        meta: { title: '退卡退费', roles: ['MEMBER', 'RECEPTION', 'MANAGER'] }
+      },
+      {
+        path: 'desk/loss',
+        name: 'desk-loss',
+        component: () => import('../views/desk/CardLossView.vue'),
+        meta: { title: '挂失补卡', roles: ['RECEPTION', 'MANAGER'] }
+      },
+      {
+        path: 'manager/refund-audit',
+        name: 'manager-refund-audit',
+        component: () => import('../views/manager/RefundAuditView.vue'),
+        meta: { title: '退卡审批', roles: ['MANAGER'] }
+      },
+      {
+        path: 'manager/salary',
+        name: 'manager-salary',
+        component: () => import('../views/manager/SalaryView.vue'),
+        meta: { title: '工资结算', roles: ['MANAGER'] }
+      },
+      {
+        path: 'manager/exports',
+        name: 'manager-exports',
+        component: () => import('../views/manager/ExportCenterView.vue'),
+        meta: { title: '报表导出', roles: ['MANAGER'] }
+      },
+      {
+        path: 'coach/salary',
+        name: 'coach-salary',
+        component: () => import('../views/coach/MySalaryView.vue'),
+        meta: { title: '我的工资单', roles: ['COACH'] }
+      },
+      {
         path: 'coach/slots',
         name: 'coach-slots',
         component: () => import('../views/coach/SlotManageView.vue'),
         meta: { title: '我的时段', roles: ['COACH'] }
+      },
+      {
+        path: 'coach/leave',
+        name: 'coach-leave',
+        component: () => import('../views/coach/LeaveView.vue'),
+        meta: { title: '我的请假', roles: ['COACH'] }
+      },
+      {
+        path: 'coach/notices',
+        name: 'coach-notices',
+        component: () => import('../views/coach/CoachNoticeView.vue'),
+        meta: { title: '我的通知', roles: ['COACH'] }
+      },
+      {
+        path: 'manager/store-closure',
+        name: 'manager-store-closure',
+        component: () => import('../views/manager/StoreClosureView.vue'),
+        meta: { title: '停业公告', roles: ['MANAGER'] }
+      },
+      {
+        path: 'member/notices',
+        name: 'member-notices',
+        component: () => import('../views/member/NoticeView.vue'),
+        meta: { title: '我的通知', roles: ['MEMBER'] }
+      },
+      {
+        path: 'manager/leave-audit',
+        name: 'manager-leave-audit',
+        component: () => import('../views/manager/LeaveAuditView.vue'),
+        meta: { title: '请假审批', roles: ['MANAGER'] }
       },
       {
         path: 'member/bookings',

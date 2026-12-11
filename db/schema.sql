@@ -349,3 +349,150 @@ CREATE TABLE IF NOT EXISTS sys_audit_log (
   KEY idx_object (object_type, object_id),
   KEY idx_actor (actor_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='审计日志';
+
+-- ------------------------------------------------------------
+-- 18~19. 教练请假 / 会员通知（教练请假功能，v0.5 追加）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS coach_leave (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  coach_id BIGINT NOT NULL,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  reason VARCHAR(200) DEFAULT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+  applied_at DATETIME NOT NULL,
+  approved_by BIGINT DEFAULT NULL,
+  approved_at DATETIME DEFAULT NULL,
+  reject_reason VARCHAR(200) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_coach_date (coach_id, start_date, end_date),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教练请假';
+
+CREATE TABLE IF NOT EXISTS member_notice (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  member_id BIGINT NOT NULL,
+  type VARCHAR(30) NOT NULL COMMENT 'COACH_LEAVE 等',
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(500) DEFAULT NULL,
+  related_id BIGINT DEFAULT NULL,
+  is_read TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_member_read (member_id, is_read)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='会员通知';
+
+-- ------------------------------------------------------------
+-- 20~21. 门店停业 / 教练通知（停业公告功能，v0.5 追加）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS store_closure (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  reason VARCHAR(200) DEFAULT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE/CANCELLED',
+  created_by BIGINT DEFAULT NULL,
+  cancelled_at DATETIME DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_range (start_date, end_date),
+  KEY idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='门店停业公告';
+
+CREATE TABLE IF NOT EXISTS coach_notice (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  coach_id BIGINT NOT NULL,
+  type VARCHAR(30) NOT NULL COMMENT 'STORE_CLOSURE 等',
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(500) DEFAULT NULL,
+  related_id BIGINT DEFAULT NULL,
+  is_read TINYINT NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_coach_read (coach_id, is_read)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='教练通知';
+
+-- 22. 停业关闭的时段（撤销时恢复用）
+CREATE TABLE IF NOT EXISTS store_closure_slot (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  closure_id BIGINT NOT NULL,
+  slot_id BIGINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_closure_slot (closure_id, slot_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='停业关闭了哪些时段（用于撤销时恢复）';
+
+-- 23. 储值卡余额流水（充值/消费）
+CREATE TABLE IF NOT EXISTS balance_ledger (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  member_card_id BIGINT NOT NULL,
+  member_id BIGINT NOT NULL,
+  change_amount DECIMAL(10,2) NOT NULL COMMENT '正数=充值，负数=消费',
+  balance_before DECIMAL(10,2) NOT NULL,
+  balance_after DECIMAL(10,2) NOT NULL,
+  type VARCHAR(20) NOT NULL COMMENT 'RECHARGE/CONSUME',
+  operator_id BIGINT DEFAULT NULL,
+  remark VARCHAR(200) DEFAULT NULL,
+  idempotency_key VARCHAR(80) DEFAULT NULL COMMENT '充值幂等键',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_idem (idempotency_key),
+  KEY idx_card_time (member_card_id, created_at),
+  KEY idx_member_time (member_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='储值卡余额流水';
+
+-- 24~26. 退卡/挂失补卡/工资单（财务闭环，v0.7 追加）
+CREATE TABLE IF NOT EXISTS card_refund (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  member_card_id BIGINT NOT NULL,
+  member_id BIGINT NOT NULL,
+  type VARCHAR(20) NOT NULL COMMENT 'BALANCE/TIMES',
+  refund_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  remain_times INT DEFAULT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+  reason VARCHAR(200) DEFAULT NULL,
+  applied_at DATETIME NOT NULL,
+  approved_by BIGINT DEFAULT NULL,
+  approved_at DATETIME DEFAULT NULL,
+  reject_reason VARCHAR(200) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_card (member_card_id),
+  KEY idx_status (status),
+  KEY idx_member (member_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='退卡/退费申请';
+
+CREATE TABLE IF NOT EXISTS card_replacement (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  old_card_id BIGINT NOT NULL,
+  new_card_id BIGINT NOT NULL,
+  member_id BIGINT NOT NULL,
+  reason VARCHAR(200) DEFAULT NULL,
+  operator_id BIGINT DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_old (old_card_id),
+  KEY idx_new (new_card_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='挂失补卡记录';
+
+CREATE TABLE IF NOT EXISTS salary_slip (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  coach_id BIGINT NOT NULL,
+  period CHAR(7) NOT NULL COMMENT 'YYYY-MM',
+  sales_base DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  sales_commission DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  teaching_commission DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  deduction DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  total DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  status VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT 'DRAFT/LOCKED',
+  locked_by BIGINT DEFAULT NULL,
+  locked_at DATETIME DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_coach_period (coach_id, period)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月度工资结算单';

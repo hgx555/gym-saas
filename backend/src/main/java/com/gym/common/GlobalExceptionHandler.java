@@ -83,8 +83,10 @@ public class GlobalExceptionHandler {
     /** Content-Type 不支持，如登录用 form 而不是 JSON */
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public R<Void> handleMediaType(HttpMediaTypeNotSupportedException e) {
-        return R.fail(40000, "不支持的内容类型：" + e.getContentType()
-                + "，请用 application/json 或 multipart/form-data");
+        // 提示里列出该接口真正支持的 Content-Type，别写死误导调用方
+        String supported = e.getSupportedMediaTypes().isEmpty()
+                ? "" : "，该接口支持：" + e.getSupportedMediaTypes();
+        return R.fail(40000, "不支持的内容类型：" + e.getContentType() + supported);
     }
 
     /** 请求方法不支持，如用 GET 调 POST 接口 */

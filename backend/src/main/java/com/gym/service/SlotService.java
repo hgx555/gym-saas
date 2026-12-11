@@ -14,9 +14,15 @@ import org.springframework.stereotype.Service;
 public class SlotService {
 
     private final CoachSlotMapper slotMapper;
+    private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
+    private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
 
-    public SlotService(CoachSlotMapper slotMapper) {
+    public SlotService(CoachSlotMapper slotMapper,
+                       com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
+                       com.gym.mapper.StoreClosureMapper storeClosureMapper) {
         this.slotMapper = slotMapper;
+        this.coachLeaveMapper = coachLeaveMapper;
+        this.storeClosureMapper = storeClosureMapper;
     }
 
     public CoachSlot publish(SlotPublishRequest req) {
@@ -30,6 +36,23 @@ public class SlotService {
         }
         if (!end.isAfter(start)) {
             throw new BizException(40000, "结束时间必须晚于开始时间");
+        }
+        // 门店停业期间不能发布时段
+        Long closed = storeClosureMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.gym.entity.StoreClosure>()
+                .eq("status", "ACTIVE")
+                .le("start_date", start.toLocalDate())
+                .ge("end_date", start.toLocalDate()));
+        if (closed != null && closed > 0) {
+            throw new BizException(40900, "门店在 " + start.toLocalDate() + " 停业，不能发布时段");
+        }
+        // 请假期间不能发布新时段
+        Long onLeave = coachLeaveMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.gym.entity.CoachLeave>()
+                .eq("coach_id", req.getCoachId())
+                .eq("status", "APPROVED")
+                .le("start_date", start.toLocalDate())
+                .ge("end_date", start.toLocalDate()));
+        if (onLeave != null && onLeave > 0) {
+            throw new BizException(40900, "该教练在 " + start.toLocalDate() + " 已批准请假，不能发布时段");
         }
         // REQ-F-010：时长 30~180 分钟
         long minutes = java.time.Duration.between(start, end).toMinutes();

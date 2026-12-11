@@ -119,6 +119,10 @@ public class FreezeService {
         if (card == null) {
             throw new BizException(40400, "会员卡不存在");
         }
+        // 卡已挂失/退卡/作废时，顺延到期日没有意义
+        if (!"ACTIVE".equals(card.getStatus())) {
+            throw new BizException(40900, "卡状态为 " + card.getStatus() + "，不能批准冻结");
+        }
 
         return transactionTemplate.execute(status -> {
             LocalDate oldExpire = card.getExpireDate();
