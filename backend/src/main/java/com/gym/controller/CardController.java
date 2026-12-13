@@ -56,6 +56,7 @@ public class CardController {
         if (actorMemberId != null && !actorMemberId.equals(card.getMemberId())) {
             throw new com.gym.common.BizException(40300, "无权查看他人的会员卡");
         }
+        cardService.applyEffectiveFreezeStatus(card);
         return R.ok(card);
     }
 

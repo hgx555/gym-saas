@@ -91,8 +91,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { useUserStore } from '../stores/user'
 import { currentRoleText, menusForRole } from '../config/menu'
-import { formatDateTime, roleLabel, roleTagType } from '../utils/format'
+import { roleLabel, roleTagType } from '../utils/format'
 import { fmtClock, startSecondTicker } from '../utils/clock'
+import { onClockChanged } from '../utils/events'
 import { getHealth } from '../api/system'
 import { storeStatus } from '../api/store'
 
@@ -131,6 +132,7 @@ async function loadStoreStatus() {
 const clock = ref({ mode: '', currentTime: '', baseServerMs: 0, baseLocalMs: 0 })
 let stopTicker = null
 let syncTimer = null
+let offClockChanged = null
 
 function parseServerMs(text) {
   if (!text) return 0
@@ -176,6 +178,8 @@ onMounted(() => {
   loadStoreStatus()
   stopTicker = startSecondTicker(tickClock)
   syncTimer = window.setInterval(loadClock, 30000)
+  // 店长在时间面板保存后立即刷新顶栏，不必等 30 秒或重新登录
+  offClockChanged = onClockChanged(loadClock)
 })
 
 // 每次切换页面刷新一次停业状态（发布/撤销后立刻生效）
@@ -184,6 +188,7 @@ watch(() => route.fullPath, loadStoreStatus)
 onBeforeUnmount(() => {
   if (stopTicker) stopTicker()
   if (syncTimer) window.clearInterval(syncTimer)
+  if (offClockChanged) offClockChanged()
 })
 
 async function handleCommand(command) {

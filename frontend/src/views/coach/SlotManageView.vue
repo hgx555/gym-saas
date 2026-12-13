@@ -18,6 +18,7 @@
                 placeholder="选择开始时间"
                 format="YYYY-MM-DD HH:mm"
                 value-format="YYYY-MM-DD HH:mm:ss"
+                :disabled-date="disabledDate"
                 class="full-width"
               />
             </el-form-item>
@@ -28,8 +29,12 @@
                 placeholder="选择结束时间"
                 format="YYYY-MM-DD HH:mm"
                 value-format="YYYY-MM-DD HH:mm:ss"
+                :disabled-date="disabledDate"
                 class="full-width"
               />
+            </el-form-item>
+            <el-form-item label="预约人数上限">
+              <el-input-number v-model="form.capacity" :min="1" :max="20" :step="1" class="full-width" />
             </el-form-item>
             <el-button
               type="primary"
@@ -112,8 +117,8 @@
 
           <el-table :data="bookings" size="small" stripe empty-text="还没有会员预约">
             <el-table-column prop="bookingNo" label="预约号" width="95" />
-            <el-table-column label="会员" width="90">
-              <template #default="{ row }">#{{ row.memberId }}</template>
+            <el-table-column label="会员" width="110">
+              <template #default="{ row }">{{ memberName(row.memberId) }}</template>
             </el-table-column>
             <el-table-column label="开课时间" width="165">
               <template #default="{ row }">{{ formatDateTime(row.classStartAt) }}</template>
@@ -155,6 +160,8 @@ import {
   listBookings,
   listSlots
 } from '../../api/booking'
+import { searchMembers } from '../../api/member'
+import { getHealth } from '../../api/system'
 import { useUserStore } from '../../stores/user'
 import {
   bookingStatusLabel,
@@ -167,18 +174,71 @@ const coachId = computed(() => userStore.user?.coachId || null)
 
 const slots = ref([])
 const bookings = ref([])
+const memberMap = ref({})
 const creating = ref(false)
+const today = ref('')
+const nowText = ref('')
 const form = reactive({
   startAt: '',
-  endAt: ''
+  endAt: '',
+  capacity: 1
 })
 
 function slotStatusLabel(status) {
-  return { OPEN: '可预约', CLOSED: '已关闭', FULL: '已约满' }[status] || status
+  return {
+    OPEN: '可预约',
+    CLOSED: '已关闭',
+    FULL: '已约满',
+    EXPIRED: '已过期'
+  }[status] || status
 }
 
 function slotStatusType(status) {
-  return { OPEN: 'success', CLOSED: 'info', FULL: 'warning' }[status] || 'info'
+  return {
+    OPEN: 'success',
+    CLOSED: 'info',
+    FULL: 'warning',
+    EXPIRED: 'danger'
+  }[status] || 'info'
+}
+
+function memberName(id) {
+  return memberMap.value[id] || `#${id}`
+}
+
+function toDateStr(date) {
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return ''
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function disabledDate(date) {
+  return Boolean(today.value && toDateStr(date) < today.value)
+}
+
+async function loadClock() {
+  try {
+    const health = await getHealth()
+    today.value = String(health.serverTime || '').slice(0, 10)
+    nowText.value = String(health.serverTime || '').replace('T', ' ').slice(0, 19)
+  } catch (e) {
+    today.value = toDateStr(new Date())
+    nowText.value = ''
+  }
+}
+
+async function loadMembers() {
+  try {
+    const page = await searchMembers('')
+    const map = {}
+    for (const member of page.items || []) map[member.id] = member.name
+    memberMap.value = map
+  } catch (e) {
+    memberMap.value = {}
+  }
 }
 
 function bookingStatusType(status) {
@@ -222,6 +282,10 @@ async function create() {
     ElMessage.warning('请选择开始与结束时间')
     return
   }
+  if (nowText.value && form.startAt <= nowText.value) {
+    ElMessage.warning('开始时间必须晚于当前时间')
+    return
+  }
 
   creating.value = true
   try {
@@ -229,7 +293,7 @@ async function create() {
       coachId: coachId.value,
       startAt: form.startAt,
       endAt: form.endAt,
-      capacity: 1
+      capacity: form.capacity || 1
     })
     ElMessage.success('时段发布成功')
     form.startAt = ''
@@ -271,6 +335,8 @@ async function complete(row) {
 }
 
 onMounted(() => {
+  loadClock()
+  loadMembers()
   loadSlots()
   loadBookings()
 })

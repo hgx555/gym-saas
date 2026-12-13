@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="工资结算单"
-      description="按期间汇总每名教练的销售提成与上课提成，生成草稿；锁定后再次生成不会覆盖。"
+      description="按任务书口径汇总销售提成与上课提成，生成草稿；锁定后再次生成不会覆盖。提成合计不含底薪。"
     >
       <template #actions>
         <el-input v-model="period" placeholder="2026-12" style="width: 120px" />
@@ -30,7 +30,7 @@
         <el-table-column label="扣款" width="100" align="right">
           <template #default="{ row }">{{ money(row.slip.deduction) }}</template>
         </el-table-column>
-        <el-table-column label="应发合计" width="120" align="right">
+        <el-table-column label="提成合计" width="120" align="right">
           <template #default="{ row }"><b>{{ money(row.slip.total) }}</b></template>
         </el-table-column>
         <el-table-column label="状态" width="90">
@@ -40,9 +40,12 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="190" fixed="right">
           <template #default="{ row }">
-            <el-button v-if="row.slip.status === 'DRAFT'" size="small" @click="lock(row)">锁定</el-button>
+            <template v-if="row.slip.status === 'DRAFT'">
+              <el-button size="small" @click="editDeduction(row)">调整扣款</el-button>
+              <el-button size="small" type="primary" @click="lock(row)">锁定</el-button>
+            </template>
             <span v-else class="hint">—</span>
           </template>
         </el-table-column>
@@ -55,7 +58,7 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
-import { generateSalary, listSalary, lockSalary, salaryBlob } from '../../api/salary'
+import { adjustDeduction, generateSalary, listSalary, lockSalary, salaryBlob } from '../../api/salary'
 
 const period = ref('2026-12')
 const rows = ref([])
@@ -82,6 +85,30 @@ async function generate() {
     await load()
   } finally {
     busy.value = false
+  }
+}
+
+async function editDeduction(row) {
+  try {
+    const amountResult = await ElMessageBox.prompt(
+      `当前扣款 ${money(row.slip.deduction)} 元，请输入新的扣款金额（不小于 0）`,
+      '调整扣款',
+      {
+        inputPattern: /^\d+(\.\d{1,2})?$/,
+        inputErrorMessage: '请输入不小于 0 的金额，最多两位小数',
+        inputValue: String(row.slip.deduction ?? 0)
+      }
+    )
+    const reasonResult = await ElMessageBox.prompt(
+      '请填写扣款原因（会写入审计日志）',
+      '扣款原因',
+      { inputValue: '店长调整' }
+    )
+    await adjustDeduction(row.slip.id, Number(amountResult.value), reasonResult.value)
+    ElMessage.success('扣款已更新')
+    await load()
+  } catch (e) {
+    // 用户取消
   }
 }
 

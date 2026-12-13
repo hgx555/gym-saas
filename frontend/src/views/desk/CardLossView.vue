@@ -50,10 +50,11 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { listReplacements, replaceCard, reportLoss } from '../../api/loss'
+import { onCardChanged } from '../../utils/events'
 import { formatDateTime } from '../../utils/format'
 
 const cardNo = ref('')
@@ -95,7 +96,14 @@ async function replace() {
   }
 }
 
-onMounted(load)
+let offCard = null
+onMounted(() => {
+  load()
+  offCard = onCardChanged(load)
+})
+onBeforeUnmount(() => {
+  if (offCard) offCard()
+})
 </script>
 
 <style scoped>

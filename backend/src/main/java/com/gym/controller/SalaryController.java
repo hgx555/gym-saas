@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -56,6 +57,16 @@ public class SalaryController {
     public R<List<SalarySlip>> mine(@RequestParam(required = false) String period,
                                     HttpServletRequest request) {
         return R.ok(salaryService.byCoach(currentUser.requireCoachId(request), period));
+    }
+
+    @Operation(summary = "调整扣款（店长，仅草稿）")
+    @PostMapping("/{id}/deduction")
+    @RequireRole({"MANAGER"})
+    public R<SalarySlip> deduction(@PathVariable Long id,
+                                   @RequestBody com.gym.dto.SalaryDeductionRequest req,
+                                   HttpServletRequest request) {
+        Long operatorId = (Long) request.getAttribute(AuthInterceptor.ATTR_USER_ID);
+        return R.ok(salaryService.adjustDeduction(id, req.getAmount(), req.getReason(), operatorId));
     }
 
     @Operation(summary = "锁定工资单")

@@ -35,9 +35,9 @@ public class RefundController {
         this.cardMapper = cardMapper;
     }
 
-    @Operation(summary = "提交退卡申请（会员本人或前台代提）")
+    @Operation(summary = "提交退卡申请（会员本人或前台代提；店长只审批）")
     @PostMapping
-    @RequireRole({"MEMBER", "RECEPTION", "MANAGER"})
+    @RequireRole({"MEMBER", "RECEPTION"})
     public R<CardRefund> apply(@RequestBody Map<String, String> body, HttpServletRequest request) {
         // 会员只能对自己的卡申请：controller 层先做归属校验
         String cardNo = body == null ? null : body.get("cardNo");

@@ -50,7 +50,7 @@ const routes = [
         path: 'desk/refund',
         name: 'desk-refund',
         component: () => import('../views/desk/RefundApplyView.vue'),
-        meta: { title: '退卡退费', roles: ['MEMBER', 'RECEPTION', 'MANAGER'] }
+        meta: { title: '退卡退费', roles: ['MEMBER', 'RECEPTION'] }
       },
       {
         path: 'desk/loss',

@@ -72,6 +72,15 @@ public class FreezeService {
         if (end.isBefore(start)) {
             throw new BizException(40000, "结束日期不能早于开始日期");
         }
+        LocalDate today = timeService.today();
+        if (start.isBefore(today)) {
+            throw new BizException(40000, "冻结开始日期不能早于今天");
+        }
+        // 结束日期可以超过当前到期日（冻结会顺延到期日，V5 的 2026-12-31~2027-01-09 就是这种场景），
+        // 但开始日期必须在卡的有效期内。
+        if (card.getExpireDate() != null && start.isAfter(card.getExpireDate())) {
+            throw new BizException(40000, "冻结开始日期不能晚于会员卡到期日 " + card.getExpireDate());
+        }
 
         int days = (int) (ChronoUnit.DAYS.between(start, end) + 1);
         int minDays = configService.getInt("FREEZE.MIN_DAYS", 1);
@@ -114,6 +123,9 @@ public class FreezeService {
         FreezeRequest record = require(freezeId);
         if (!"PENDING".equals(record.getStatus())) {
             throw new BizException(40900, "该申请当前状态不可审批（" + record.getStatus() + "）");
+        }
+        if (record.getEndDate() != null && record.getEndDate().isBefore(timeService.today())) {
+            throw new BizException(40900, "该申请已过期（截止日期 " + record.getEndDate() + "），不能再批准");
         }
         MemberCard card = cardMapper.selectById(record.getMemberCardId());
         if (card == null) {
@@ -185,7 +197,10 @@ public class FreezeService {
         if (today.isAfter(record.getEndDate())) {
             throw new BizException(40900, "该冻结已于 " + record.getEndDate() + " 结束，无需解冻");
         }
-        long usedDays = ChronoUnit.DAYS.between(record.getStartDate(), today) + 1;
+        // 未来生效的冻结：实际冻结 0 天，全部天数退回
+        long usedDays = today.isBefore(record.getStartDate())
+                ? 0
+                : ChronoUnit.DAYS.between(record.getStartDate(), today) + 1;
         int remainDays = (int) (record.getDays() - usedDays);
         if (remainDays <= 0) {
             throw new BizException(40900, "已无剩余冻结天数，无需解冻");
@@ -199,7 +214,9 @@ public class FreezeService {
             freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
                     .eq("id", freezeId)
                     .set("status", "UNFROZEN")
-                    .set("end_date", today.minusDays(1))
+                    .set("end_date", today.isBefore(record.getStartDate())
+                            ? record.getStartDate().minusDays(1)
+                            : today.minusDays(1))
                     .set("days", usedDays));
 
             cardMapper.update(null, new UpdateWrapper<MemberCard>()
@@ -222,8 +239,32 @@ public class FreezeService {
     }
 
     public List<FreezeRequest> pending() {
+        LocalDate today = timeService.today();
+        List<FreezeRequest> list = freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
+                .eq("status", "PENDING").orderByAsc("id"));
+        // 申请截止日期已过还没审批：自动置为 REJECTED，避免店长把过期申请批准成“未来冻结”
+        for (FreezeRequest record : list) {
+            if (record.getEndDate() != null && record.getEndDate().isBefore(today)) {
+                freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                        .eq("id", record.getId())
+                        .eq("status", "PENDING")
+                        .set("status", "REJECTED")
+                        .set("reject_reason", "申请已过期（截止日期 " + record.getEndDate() + "）")
+                        .set("approved_at", timeService.now()));
+                auditService.record(null, "FREEZE_EXPIRE", "freeze_request", record.getId(),
+                        "endDate=" + record.getEndDate());
+            }
+        }
         return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
                 .eq("status", "PENDING").orderByAsc("id"));
+    }
+
+    /** 已批准且尚未结束的冻结，供店长选择提前解冻。 */
+    public List<FreezeRequest> active() {
+        return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
+                .eq("status", "APPROVED")
+                .ge("end_date", timeService.today())
+                .orderByAsc("start_date"));
     }
 
     public List<FreezeRequest> history(Long memberCardId, Long actorMemberId) {

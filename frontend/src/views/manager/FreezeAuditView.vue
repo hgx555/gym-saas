@@ -39,18 +39,29 @@
     </el-card>
 
     <el-card shadow="never" class="mt">
-      <template #header><b>提前解冻</b></template>
-      <el-form inline>
-        <el-form-item label="冻结单号">
-          <el-input-number v-model="unfreezeId" :min="1" :step="1" style="width: 160px" />
-        </el-form-item>
-        <el-form-item>
-          <el-button type="warning" :loading="busy" @click="doUnfreeze">解冻</el-button>
-        </el-form-item>
-        <el-form-item>
-          <span class="hint">只顺延「实际冻结天数」，剩余天数退回到期日</span>
-        </el-form-item>
-      </el-form>
+      <template #header>
+        <div class="card-header">
+          <b>已批准的冻结（可提前解冻）</b>
+          <el-button link type="primary" @click="load">刷新</el-button>
+        </div>
+      </template>
+
+      <el-table :data="activeRows" size="small" stripe empty-text="暂无已批准且未结束的冻结">
+        <el-table-column prop="id" label="单号" width="80" />
+        <el-table-column prop="memberCardId" label="会员卡" width="90" />
+        <el-table-column prop="memberId" label="会员" width="80" />
+        <el-table-column label="冻结区间" min-width="190">
+          <template #default="{ row }">{{ row.startDate }} ~ {{ row.endDate }}</template>
+        </el-table-column>
+        <el-table-column prop="days" label="天数" width="70" />
+        <el-table-column label="操作" width="110" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" type="warning" :loading="busy" @click="doUnfreeze(row)">
+              提前解冻
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
 
       <el-alert
         v-if="lastResult"
@@ -68,20 +79,25 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
-import { approveFreeze, listPendingFreezes, rejectFreeze, unfreeze } from '../../api/freeze'
+import { approveFreeze, listActiveFreezes, listPendingFreezes, rejectFreeze, unfreeze } from '../../api/freeze'
 import { formatDateTime } from '../../utils/format'
 
 const rows = ref([])
-const unfreezeId = ref(null)
+const activeRows = ref([])
 const busy = ref(false)
 const lastResult = ref('')
 
 async function load() {
   try {
-    const list = await listPendingFreezes()
-    rows.value = list || []
+    const [pending, active] = await Promise.all([
+      listPendingFreezes(),
+      listActiveFreezes()
+    ])
+    rows.value = pending || []
+    activeRows.value = active || []
   } catch (e) {
     rows.value = []
+    activeRows.value = []
   }
 }
 
@@ -111,14 +127,19 @@ async function reject(row) {
   }
 }
 
-async function doUnfreeze() {
-  if (!unfreezeId.value) {
-    ElMessage.warning('请填写冻结单号')
+async function doUnfreeze(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定提前解冻冻结单 #${row.id}（${row.startDate} ~ ${row.endDate}）吗？只按实际冻结天数顺延到期日。`,
+      '提前解冻',
+      { type: 'warning', confirmButtonText: '解冻', cancelButtonText: '取消' }
+    )
+  } catch (e) {
     return
   }
   busy.value = true
   try {
-    const result = await unfreeze(unfreezeId.value)
+    const result = await unfreeze(row.id)
     lastResult.value = `已解冻：实际冻结 ${result.days} 天，到期日 ${result.oldExpireDate} → ${result.newExpireDate}`
     ElMessage.success('解冻成功')
     await load()
@@ -138,10 +159,6 @@ onMounted(load)
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.hint {
-  color: #909399;
-  font-size: 12px;
 }
 .tip {
   margin-top: 8px;

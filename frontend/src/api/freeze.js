@@ -25,6 +25,11 @@ export function listPendingFreezes() {
   return request.get('/freezes/pending')
 }
 
+/** 已批准且未结束的冻结（店长提前解冻用） */
+export function listActiveFreezes() {
+  return request.get('/freezes/active')
+}
+
 export function approveFreeze(id) {
   return request.post(`/freezes/${id}/approve`)
 }

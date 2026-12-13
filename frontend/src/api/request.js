@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { clearAuth, getToken } from '../utils/storage'
+import { emitCardChanged } from '../utils/events'
 
 /**
  * 统一 axios 实例。
@@ -46,6 +47,14 @@ request.interceptors.response.use(
 
       ElMessage.error(body.message || '请求失败')
       return Promise.reject(body)
+    }
+
+    // 写操作成功后广播“卡/余额/冻结可能变化”，页面可监听后立即刷新。
+    // 这里按 URL 粗粒度判断，避免每个页面各自记得发事件。
+    const url = String(response.config?.url || '')
+    const method = String(response.config?.method || 'get').toLowerCase()
+    if (method !== 'get' && /(\/cards|\/checkin|\/freezes|\/card-refunds)/.test(url)) {
+      emitCardChanged({ url, method })
     }
 
     // 页面只拿 data，不关心 code/message/traceId 外壳。
