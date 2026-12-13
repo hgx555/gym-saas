@@ -203,11 +203,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { createCard, listCardTypes, listCards } from '../../api/card'
 import { createMember, searchMembers } from '../../api/member'
+import { onCardChanged } from '../../utils/events'
 import { COACH_OPTIONS } from '../../utils/coaches'
 import {
   cardCategoryLabel,
@@ -320,9 +321,16 @@ async function saveMember() {
   }
 }
 
+let offCard = null
 onMounted(() => {
   loadMembers()
   loadCardTypes()
+  offCard = onCardChanged(() => {
+    if (selectedMember.value) loadCards()
+  })
+})
+onBeforeUnmount(() => {
+  if (offCard) offCard()
 })
 </script>
 

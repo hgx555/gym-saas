@@ -73,6 +73,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { getClock, setClock } from '../../api/system'
 import { fmtClock, startSecondTicker } from '../../utils/clock'
+import { emitClockChanged } from '../../utils/events'
 
 const clock = ref({ mode: 'MOCK', currentTime: '' })
 const mode = ref('MOCK')
@@ -133,6 +134,8 @@ async function save() {
       fixedDatetime: fixedDatetime.value
     })
     clock.value = data
+    // 通知顶栏/其它页面立即刷新，不用等 30 秒轮询或重新登录
+    emitClockChanged(data)
     ElMessage.success(`已切换为 ${data.mode}，当前时间 ${data.currentTime}`)
   } finally {
     saving.value = false

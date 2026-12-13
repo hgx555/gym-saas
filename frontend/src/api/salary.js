@@ -13,6 +13,11 @@ export function mySalary(period) {
 export function lockSalary(id) {
   return request.post(`/salary-slips/${id}/lock`)
 }
+
+/** 店长调整扣款（仅草稿工资单） */
+export function adjustDeduction(id, amount, reason) {
+  return request.post(`/salary-slips/${id}/deduction`, { amount, reason })
+}
 export function salaryBlob(period) {
   return request.get('/salary-slips/export', { params: { period }, responseType: 'blob' })
 }

@@ -16,13 +16,16 @@ public class SlotService {
     private final CoachSlotMapper slotMapper;
     private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
     private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
+    private final com.gym.config.TimeService timeService;
 
     public SlotService(CoachSlotMapper slotMapper,
                        com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
-                       com.gym.mapper.StoreClosureMapper storeClosureMapper) {
+                       com.gym.mapper.StoreClosureMapper storeClosureMapper,
+                       com.gym.config.TimeService timeService) {
         this.slotMapper = slotMapper;
         this.coachLeaveMapper = coachLeaveMapper;
         this.storeClosureMapper = storeClosureMapper;
+        this.timeService = timeService;
     }
 
     public CoachSlot publish(SlotPublishRequest req) {
@@ -36,6 +39,9 @@ public class SlotService {
         }
         if (!end.isAfter(start)) {
             throw new BizException(40000, "结束时间必须晚于开始时间");
+        }
+        if (!start.isAfter(timeService.now())) {
+            throw new BizException(40000, "时段开始时间必须晚于当前时间，不能创建过去的时段");
         }
         // 门店停业期间不能发布时段
         Long closed = storeClosureMapper.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<com.gym.entity.StoreClosure>()
@@ -104,6 +110,15 @@ public class SlotService {
             qw.eq("coach_id", coachId);
         }
         qw.orderByAsc("start_at").last("limit 100");
-        return slotMapper.selectList(qw);
+        List<CoachSlot> list = slotMapper.selectList(qw);
+        LocalDateTime now = timeService.now();
+        // 只影响接口展示，不落库：过去的 OPEN 时段显示为 EXPIRED，且不能预约
+        for (CoachSlot slot : list) {
+            if ("OPEN".equals(slot.getStatus()) && slot.getStartAt() != null
+                    && slot.getStartAt().isBefore(now)) {
+                slot.setStatus("EXPIRED");
+            }
+        }
+        return list;
     }
 }

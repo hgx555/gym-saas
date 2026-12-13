@@ -149,6 +149,32 @@ public class SalaryService {
                 .orderByDesc("id"));
     }
 
+    /** 店长调整扣款：只允许 DRAFT，金额不小于 0，合计按提交/上课提成减扣款重算。 */
+    public SalarySlip adjustDeduction(Long slipId, BigDecimal amount, String reason, Long operatorId) {
+        if (amount == null || amount.signum() < 0) {
+            throw new BizException(40000, "扣款金额不能小于 0");
+        }
+        SalarySlip slip = slipMapper.selectById(slipId);
+        if (slip == null) {
+            throw new BizException(40400, "工资单不存在");
+        }
+        if ("LOCKED".equals(slip.getStatus())) {
+            throw new BizException(40900, "工资单已锁定，不能调整扣款");
+        }
+        BigDecimal deduction = amount.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal total = slip.getSalesCommission().add(slip.getTeachingCommission())
+                .subtract(deduction).setScale(2, RoundingMode.HALF_UP);
+        slipMapper.update(null, new UpdateWrapper<SalarySlip>()
+                .eq("id", slipId).eq("status", "DRAFT")
+                .set("deduction", deduction)
+                .set("total", total));
+        auditService.record(operatorId, "SALARY_DEDUCTION", "salary_slip", slipId,
+                "period=" + slip.getPeriod() + ",coachId=" + slip.getCoachId()
+                        + ",deduction=" + deduction.toPlainString()
+                        + ",reason=" + (reason == null ? "" : reason));
+        return slipMapper.selectById(slipId);
+    }
+
     public SalarySlip lock(Long slipId, Long operatorId) {
         SalarySlip slip = slipMapper.selectById(slipId);
         if (slip == null) {
@@ -170,7 +196,7 @@ public class SalaryService {
     public String exportCsv(String period) {
         String p = normalize(period);
         StringBuilder csv = new StringBuilder();
-        csv.append("教练工号,教练姓名,期间,销售基数,销售提成,上课提成,扣款,应发合计,状态\n");
+        csv.append("教练工号,教练姓名,期间,销售基数,销售提成,上课提成,扣款,提成合计,状态\n");
         BigDecimal total = BigDecimal.ZERO;
         for (Map<String, Object> item : list(p)) {
             SalarySlip slip = (SalarySlip) item.get("slip");

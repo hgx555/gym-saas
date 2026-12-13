@@ -19,7 +19,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -180,7 +179,7 @@ public class DashboardService {
         return new BigDecimal(raw).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 
-    /** 本月教练上课提成排行。 */
+    /** 本月教练产能：完成课时数 + 上课提成；全部教练都列出，没有数据也显示 0。 */
     private List<Map<String, Object>> coachRanking(LocalDate date) {
         String period = date.format(DateTimeFormatter.ofPattern("yyyy-MM"));
         List<Commission> rows = commissionMapper.selectList(new QueryWrapper<Commission>()
@@ -190,18 +189,33 @@ public class DashboardService {
         for (Commission c : rows) {
             sums.merge(c.getCoachId(), c.getAmount() == null ? BigDecimal.ZERO : c.getAmount(), BigDecimal::add);
         }
+
+        Map<Long, Long> completed = new LinkedHashMap<>();
+        List<Booking> finished = bookingMapper.selectList(new QueryWrapper<Booking>()
+                .eq("status", "COMPLETED")
+                .apply("DATE_FORMAT(class_start_at, '%Y-%m') = {0}", period));
+        for (Booking b : finished) {
+            completed.merge(b.getCoachId(), 1L, Long::sum);
+        }
+
         List<Map<String, Object>> list = new ArrayList<>();
-        sums.entrySet().stream()
-                .sorted(Map.Entry.<Long, BigDecimal>comparingByValue(Comparator.reverseOrder()))
-                .forEach(e -> {
-                    Coach coach = coachMapper.selectById(e.getKey());
-                    Map<String, Object> item = new LinkedHashMap<>();
-                    item.put("coachId", e.getKey());
-                    item.put("coachName", coach == null ? "-" : coach.getName());
-                    item.put("level", coach == null ? null : coach.getLevel());
-                    item.put("teachingCommission", e.getValue().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
-                    list.add(item);
-                });
+        for (Coach coach : coachMapper.selectList(new QueryWrapper<Coach>().orderByAsc("id"))) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            BigDecimal commission = sums.getOrDefault(coach.getId(), BigDecimal.ZERO);
+            item.put("coachId", coach.getId());
+            item.put("coachName", coach.getName());
+            item.put("level", coach.getLevel());
+            item.put("completedLessons", completed.getOrDefault(coach.getId(), 0L));
+            item.put("teachingCommission",
+                    commission.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+            list.add(item);
+        }
+        list.sort((a, b) -> {
+            int byCommission = new BigDecimal(String.valueOf(b.get("teachingCommission")))
+                    .compareTo(new BigDecimal(String.valueOf(a.get("teachingCommission"))));
+            if (byCommission != 0) return byCommission;
+            return Long.compare((Long) b.get("completedLessons"), (Long) a.get("completedLessons"));
+        });
         return list;
     }
 }

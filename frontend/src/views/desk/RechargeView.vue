@@ -67,10 +67,11 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { cardLedger, rechargeCard } from '../../api/recharge'
+import { onCardChanged } from '../../utils/events'
 import { formatDateTime } from '../../utils/format'
 
 const cardNo = ref('')
@@ -112,7 +113,13 @@ async function loadLedger() {
   }
 }
 
-onMounted(() => {})
+let offCard = null
+onMounted(() => {
+  offCard = onCardChanged(loadLedger)
+})
+onBeforeUnmount(() => {
+  if (offCard) offCard()
+})
 </script>
 
 <style scoped>

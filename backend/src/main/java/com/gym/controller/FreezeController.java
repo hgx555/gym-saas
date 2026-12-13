@@ -52,6 +52,13 @@ public class FreezeController {
         return R.ok(freezeService.pending());
     }
 
+    @Operation(summary = "已批准且未结束的冻结（店长，用于提前解冻）")
+    @GetMapping("/active")
+    @RequireRole({"MANAGER"})
+    public R<List<FreezeRequest>> active() {
+        return R.ok(freezeService.active());
+    }
+
     @Operation(summary = "批准冻结（店长）：顺延到期日")
     @PostMapping("/{id}/approve")
     @RequireRole({"MANAGER"})

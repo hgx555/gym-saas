@@ -5,6 +5,15 @@
       description="冻结期间暂停会籍，到期日按实际冻结天数顺延。每次 1~30 天，每年最多 3 次，区间不能重叠。"
     />
 
+    <el-alert
+      class="tip"
+      type="warning"
+      :closable="false"
+      show-icon
+      title="冻结的是会籍，不是单张卡"
+      description="批准后会影响该会员全部会员卡的入场和课时预约，而不是只冻结当前选择的一张卡。"
+    />
+
     <el-row :gutter="16">
       <el-col :xs="24" :md="9">
         <el-card shadow="never">
@@ -29,6 +38,7 @@
                 placeholder="选择开始日期"
                 format="YYYY-MM-DD"
                 value-format="YYYY-MM-DD"
+                :disabled-date="disabledStartDate"
                 class="full-width"
               />
             </el-form-item>
@@ -40,6 +50,7 @@
                 placeholder="选择结束日期"
                 format="YYYY-MM-DD"
                 value-format="YYYY-MM-DD"
+                :disabled-date="disabledEndDate"
                 class="full-width"
               />
             </el-form-item>
@@ -64,7 +75,7 @@
           >
             <template #default>
               <div>原到期日：{{ lastResult.oldExpireDate }}</div>
-              <div>新到期日：{{ lastResult.newExpireDate }}</div>
+              <div>预计新到期日（审批通过后生效）：{{ lastResult.newExpireDate }}</div>
               <div>本年度已用：{{ lastResult.usedThisYear }} / {{ lastResult.maxTimesPerYear }} 次</div>
             </template>
           </el-alert>
@@ -114,11 +125,13 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { listCards } from '../../api/card'
 import { createFreeze, listFreezes } from '../../api/freeze'
+import { getHealth } from '../../api/system'
+import { onCardChanged, onClockChanged } from '../../utils/events'
 import {
   cardCategoryLabel,
   formatDateTime
@@ -128,12 +141,49 @@ const cards = ref([])
 const freezes = ref([])
 const submitting = ref(false)
 const lastResult = ref(null)
+const today = ref('')
 
 const form = reactive({
   memberCardId: null,
   startDate: '',
   endDate: ''
 })
+
+const selectedCard = computed(() => cards.value.find((c) => c.id === form.memberCardId) || null)
+
+function toDateStr(date) {
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return ''
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function addDaysStr(text, days) {
+  const [y, m, d] = String(text).split('-').map(Number)
+  const date = new Date(y, m - 1, d, 12, 0, 0)
+  date.setDate(date.getDate() + days)
+  return toDateStr(date)
+}
+
+/** 开始日期：不能早于今天，也不能晚于所选卡当前到期日 */
+function disabledStartDate(date) {
+  const s = toDateStr(date)
+  if (!s) return false
+  if (today.value && s < today.value) return true
+  if (selectedCard.value?.expireDate && s > selectedCard.value.expireDate) return true
+  return false
+}
+
+/** 结束日期：不早于开始日期，且最多 30 天 */
+function disabledEndDate(date) {
+  const s = toDateStr(date)
+  if (!s) return false
+  if (form.startDate && s < form.startDate) return true
+  if (form.startDate && s > addDaysStr(form.startDate, 29)) return true
+  return false
+}
 
 function freezeStatusLabel(status) {
   return {
@@ -157,8 +207,18 @@ function cardNo(cardId) {
   return cards.value.find((c) => c.id === cardId)?.cardNo || `#${cardId}`
 }
 
+async function loadToday() {
+  try {
+    const health = await getHealth()
+    today.value = String(health.serverTime || '').slice(0, 10)
+  } catch (e) {
+    today.value = toDateStr(new Date())
+  }
+}
+
 async function loadAll() {
   try {
+    await loadToday()
     // 会员不传 memberId，后端按登录态取本人；mock 同样处理
     const cardPage = await listCards({})
     cards.value = cardPage.items || []
@@ -203,12 +263,26 @@ async function submit() {
   }
 }
 
-onMounted(loadAll)
+let offCard = null
+let offClock = null
+onMounted(() => {
+  loadAll()
+  // 店长批准/解冻后，本页立即刷新卡与冻结记录
+  offCard = onCardChanged(loadAll)
+  offClock = onClockChanged(loadToday)
+})
+onBeforeUnmount(() => {
+  if (offCard) offCard()
+  if (offClock) offClock()
+})
 </script>
 
 <style scoped>
 .full-width {
   width: 100%;
+}
+.tip {
+  margin-bottom: 16px;
 }
 .result-tip,
 .assumption-tip {

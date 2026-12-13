@@ -16,7 +16,7 @@ export const MENU_GROUPS = [
       { path: '/desk/checkin', title: '核销入场', roles: ['RECEPTION', 'MANAGER'] },
       { path: '/desk/cards', title: '办卡', roles: ['RECEPTION', 'MANAGER'] },
   { path: '/desk/recharge', title: '储值卡充值', roles: ['RECEPTION', 'MANAGER'] },
-  { path: '/desk/refund', title: '退卡退费', roles: ['MEMBER', 'RECEPTION', 'MANAGER'] },
+  { path: '/desk/refund', title: '退卡退费', roles: ['MEMBER', 'RECEPTION'] },
   { path: '/desk/loss', title: '挂失补卡', roles: ['RECEPTION', 'MANAGER'] },
       // 店长的“提醒中心”放在店长工作台，避免同一菜单出现两次
       { path: '/reminders', title: '提醒中心', roles: ['RECEPTION'] }

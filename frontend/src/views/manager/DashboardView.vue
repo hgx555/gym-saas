@@ -57,8 +57,8 @@
 
       <el-col :xs="24" :md="10">
         <el-card shadow="never">
-          <template #header><b>本月教练产能（上课提成）</b></template>
-          <el-table :data="ranking" size="small" stripe empty-text="本月还没有上课提成">
+          <template #header><b>本月教练产能（完成课时 / 上课提成）</b></template>
+          <el-table :data="ranking" size="small" stripe empty-text="本月还没有教练数据">
             <el-table-column prop="coachName" label="教练" />
             <el-table-column prop="level" label="等级" width="90">
               <template #default="{ row }">
@@ -67,6 +67,7 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column prop="completedLessons" label="完成课时" width="100" align="center" />
             <el-table-column prop="teachingCommission" label="上课提成" width="110" align="right" />
           </el-table>
         </el-card>

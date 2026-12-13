@@ -2,6 +2,7 @@ package com.gym.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.gym.common.BizException;
+import com.gym.config.TimeService;
 import com.gym.dto.MemberCreateRequest;
 import com.gym.entity.Member;
 import com.gym.mapper.MemberMapper;
@@ -14,9 +15,11 @@ import org.springframework.stereotype.Service;
 public class MemberService {
 
     private final MemberMapper memberMapper;
+    private final TimeService timeService;
 
-    public MemberService(MemberMapper memberMapper) {
+    public MemberService(MemberMapper memberMapper, TimeService timeService) {
         this.memberMapper = memberMapper;
+        this.timeService = timeService;
     }
 
     public Member create(MemberCreateRequest req) {
@@ -34,6 +37,8 @@ public class MemberService {
         }
         member.setRemark(req.getRemark());
         member.setDeleted(0);
+        // 看板按业务日期统计新增会员，不能依赖数据库真实 CURRENT_TIMESTAMP
+        member.setCreatedAt(timeService.now());
         memberMapper.insert(member);
         return member;
     }

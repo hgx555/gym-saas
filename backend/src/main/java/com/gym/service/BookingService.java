@@ -94,6 +94,9 @@ public class BookingService {
         if (!"OPEN".equals(slot.getStatus())) {
             throw new BizException(40900, "该时段不可预约");
         }
+        if (slot.getStartAt() == null || !slot.getStartAt().isAfter(timeService.now())) {
+            throw new BizException(40900, "该时段已开始或已过期，不能预约");
+        }
         int capacity = slot.getCapacity() == null ? 1 : slot.getCapacity();
         int booked = slot.getBooked() == null ? 0 : slot.getBooked();
         if (booked >= capacity) {

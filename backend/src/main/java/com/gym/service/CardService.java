@@ -6,9 +6,11 @@ import com.gym.config.TimeService;
 import com.gym.domain.CardPolicy;
 import com.gym.dto.CardIssueRequest;
 import com.gym.entity.CardType;
+import com.gym.entity.FreezeRequest;
 import com.gym.entity.Member;
 import com.gym.entity.MemberCard;
 import com.gym.mapper.CardTypeMapper;
+import com.gym.mapper.FreezeRequestMapper;
 import com.gym.mapper.MemberCardMapper;
 import com.gym.mapper.MemberMapper;
 import java.time.LocalDate;
@@ -26,18 +28,21 @@ public class CardService {
     private final TimeService timeService;
     private final CommissionService commissionService;
     private final AuditService auditService;
+    private final FreezeRequestMapper freezeMapper;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CardService.class);
 
     public CardService(MemberCardMapper cardMapper, CardTypeMapper cardTypeMapper,
                        MemberMapper memberMapper, TimeService timeService,
-                       CommissionService commissionService, AuditService auditService) {
+                       CommissionService commissionService, AuditService auditService,
+                       FreezeRequestMapper freezeMapper) {
         this.cardMapper = cardMapper;
         this.cardTypeMapper = cardTypeMapper;
         this.memberMapper = memberMapper;
         this.timeService = timeService;
         this.commissionService = commissionService;
         this.auditService = auditService;
+        this.freezeMapper = freezeMapper;
     }
 
     @Transactional
@@ -84,6 +89,9 @@ public class CardService {
         card.setSinglePrice(type.getSinglePrice());
         card.setVersion(0);
         card.setDeleted(0);
+        // 看板按业务日期聚合售卡金额；不能依赖数据库真实 CURRENT_TIMESTAMP，
+        // 否则 mock 时钟 2026-12-01 与真实日期 2026-12-11 对不上，看板会显示 0。
+        card.setCreatedAt(timeService.now());
         cardMapper.insert(card);
 
         // 售卡提成：云端计算，失败只告警不阻塞办卡（REQ-RULE-09 不允许用本地估算兜底）
@@ -110,8 +118,31 @@ public class CardService {
     }
 
     public List<MemberCard> byMember(Long memberId) {
-        return cardMapper.selectList(new QueryWrapper<MemberCard>()
+        List<MemberCard> list = cardMapper.selectList(new QueryWrapper<MemberCard>()
                 .eq("member_id", memberId).orderByDesc("id"));
+        list.forEach(this::applyEffectiveFreezeStatus);
+        return list;
+    }
+
+    /**
+     * 展示层“生效状态”：数据库 status 仍保持 ACTIVE，
+     * 但当天命中 APPROVED 冻结区间时，返回给页面显示 FROZEN。
+     * 这样不需要每日定时任务改状态，也不会把未来才生效的冻结提前显示。
+     */
+    public void applyEffectiveFreezeStatus(MemberCard card) {
+        if (card == null) return;
+        LocalDate today = timeService.today();
+        Long frozen = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
+                .eq("member_card_id", card.getId())
+                .eq("status", "APPROVED")
+                .le("start_date", today)
+                .ge("end_date", today));
+        if (frozen != null && frozen > 0) {
+            if ("ACTIVE".equals(card.getStatus())) card.setStatus("FROZEN");
+        } else if ("FROZEN".equals(card.getStatus())) {
+            // 冻结已结束/已解冻：展示回正常；REFUNDED/LOST/USED_UP 等状态不动
+            card.setStatus("ACTIVE");
+        }
     }
 
     public List<CardType> types() {

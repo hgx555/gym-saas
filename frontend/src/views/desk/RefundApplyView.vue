@@ -47,7 +47,10 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="reason" label="原因" min-width="120" show-overflow-tooltip />
+            <el-table-column prop="reason" label="申请原因" min-width="120" show-overflow-tooltip />
+            <el-table-column prop="rejectReason" label="驳回原因" min-width="140" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.rejectReason || '—' }}</template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-col>
@@ -56,10 +59,11 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { applyRefund, listRefunds } from '../../api/refund'
+import { onCardChanged } from '../../utils/events'
 
 const cardNo = ref('')
 const reason = ref('')
@@ -90,7 +94,14 @@ async function submit() {
   }
 }
 
-onMounted(load)
+let offCard = null
+onMounted(() => {
+  load()
+  offCard = onCardChanged(load)
+})
+onBeforeUnmount(() => {
+  if (offCard) offCard()
+})
 </script>
 
 <style scoped>
