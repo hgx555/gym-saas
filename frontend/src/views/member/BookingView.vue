@@ -130,7 +130,9 @@ function bookingStatusType(status) {
     BOOKED: 'success',
     CANCELLED: 'info',
     COMPLETED: 'primary',
-    NO_SHOW: 'warning'
+    NO_SHOW: 'warning',
+    COACH_CANCELLED: 'danger',
+    FORCE_CANCELLED: 'danger'
   }[status] || 'info'
 }
 

@@ -34,13 +34,16 @@ public class RechargeService {
     private final BalanceLedgerMapper ledgerMapper;
     private final AuditService auditService;
     private final TimeService timeService;
+    private final FreezeGuardService freezeGuard;
 
     public RechargeService(MemberCardMapper cardMapper, BalanceLedgerMapper ledgerMapper,
-                           AuditService auditService, TimeService timeService) {
+                           AuditService auditService, TimeService timeService,
+                           FreezeGuardService freezeGuard) {
         this.cardMapper = cardMapper;
         this.ledgerMapper = ledgerMapper;
         this.auditService = auditService;
         this.timeService = timeService;
+        this.freezeGuard = freezeGuard;
     }
 
     @Transactional
@@ -85,8 +88,9 @@ public class RechargeService {
             throw new BizException(40900, "只有储值卡可以充值，当前卡类型：" + card.getCategory());
         }
         if (!"ACTIVE".equals(card.getStatus())) {
-            throw new BizException(40900, "卡状态异常（" + card.getStatus() + "），不能充值");
+            throw new BizException(40900, "该卡当前状态不能充值");
         }
+        freezeGuard.ensureNotFrozen(card.getMemberId(), "充值");
 
         BigDecimal before = card.getBalance() == null ? BigDecimal.ZERO : card.getBalance();
         BigDecimal after = before.add(amount);
@@ -110,6 +114,8 @@ public class RechargeService {
         ledger.setOperatorId(operatorId);
         ledger.setRemark(remark);
         ledger.setIdempotencyKey(idempotencyKey);
+        // 业务时间：营业额按模拟日期统计时不能依赖数据库真实 CURRENT_TIMESTAMP
+        ledger.setCreatedAt(timeService.now());
         try {
             ledgerMapper.insert(ledger);
         } catch (org.springframework.dao.DuplicateKeyException e) {

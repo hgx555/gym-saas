@@ -15,13 +15,13 @@
     />
 
     <el-descriptions v-else-if="health" :column="2" border>
-      <el-descriptions-item label="后端状态">{{ health.status }}</el-descriptions-item>
+      <el-descriptions-item label="后端状态">{{ health.status === 'UP' ? '正常' : health.status }}</el-descriptions-item>
       <el-descriptions-item label="服务名">{{ health.app }}</el-descriptions-item>
       <el-descriptions-item label="后端当前时间">
         {{ health.serverTime }}
         <el-tag v-if="health.clockMode === 'MOCK'" type="warning" size="small">模拟时间</el-tag>
       </el-descriptions-item>
-      <el-descriptions-item label="时钟模式">{{ health.clockMode }}</el-descriptions-item>
+      <el-descriptions-item label="时钟模式">{{ clockModeLabel(health.clockMode) }}</el-descriptions-item>
     </el-descriptions>
 
     <el-skeleton v-else :rows="3" animated />
@@ -35,6 +35,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import request from '../api/request'
+import { clockModeLabel } from '../utils/format'
 
 const health = ref(null)
 const loading = ref(false)

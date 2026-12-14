@@ -79,10 +79,10 @@ SELECT m.id, NULL, 10, 10, 'ADMIN_GRANT', 'seed: 演示初始化 10 课时'
 
 INSERT INTO member_card
   (card_no, member_id, card_type_id, category, status, start_date, expire_date,
-   original_expire_date, remain_times, balance, discount_rate, single_price, version)
+   original_expire_date, remain_times, balance, discount_rate, single_price, sale_amount, version)
 SELECT 'MK0001', m.id, ct.id, ct.category, 'ACTIVE',
        '2026-01-01', '2026-12-31', '2026-12-31',
-       NULL, 1000.00, 0.80, 100.00, 0
+       NULL, 1000.00, 0.80, 100.00, 1000.00, 0
 FROM member m
 JOIN card_type ct ON ct.code = 'CARD_VALUE_1000'
 WHERE m.member_no = 'M0001'
@@ -97,6 +97,7 @@ INSERT INTO sys_config (config_key, config_value, remark) VALUES
   ('FREEZE.MIN_DAYS',              '1',     '单次冻结最少天数'),
   ('FREEZE.MAX_DAYS',              '30',    '单次冻结最多天数'),
   ('BOOKING.CANCEL_FREE_HOURS',    '2',     '开课前 N 小时取消可退课时'),
+  ('ATTENDANCE.REVIEW_GRACE_MINUTES', '120', '下课后 N 分钟未确认上课转前台处理'),
   ('REMIND.DAYS_BEFORE',           '15,7',  '到期前提醒天数'),
   ('INACTIVE.DAYS',                '30',    '连续未入场提醒阈值'),
   ('BODYTEST.HEART_RATE_UPPER',    '100',   '心率上限，超过则给建议')

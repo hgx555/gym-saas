@@ -51,6 +51,9 @@ public class MemberCard {
     /** 办卡时快照的单次标价 */
     private BigDecimal singlePrice;
 
+    /** 办卡时实际成交金额（营业额统计用；补卡/历史卡为空，不计营业额） */
+    private BigDecimal saleAmount;
+
     private Integer version;
 
     @TableLogic

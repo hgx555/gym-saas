@@ -99,8 +99,9 @@ public class CheckinService {
         }
         // 冻结区间内不得入场（REQ-F-020）：冻结只顺延到期日，不改 status，
         // 所以这里必须按 freeze_request 的有效区间判断，否则"冻结中"形同虚设。
+        // 会籍冻结是会员级：只要该会员有生效中的冻结，任何一张卡都不能入场
         Long inFrozenWindow = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
-                .eq("member_card_id", card.getId())
+                .eq("member_id", card.getMemberId())
                 .eq("status", "APPROVED")
                 .le("start_date", today)
                 .ge("end_date", today));

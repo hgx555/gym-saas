@@ -3,13 +3,11 @@ package com.gym.service;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.gym.config.TimeService;
 import com.gym.entity.Booking;
-import com.gym.entity.CardType;
 import com.gym.entity.Coach;
 import com.gym.entity.Commission;
 import com.gym.entity.MemberCard;
 import com.gym.mapper.BizReminderMapper;
 import com.gym.mapper.BookingMapper;
-import com.gym.mapper.CardTypeMapper;
 import com.gym.mapper.CheckinRecordMapper;
 import com.gym.mapper.CoachMapper;
 import com.gym.mapper.CommissionMapper;
@@ -37,30 +35,31 @@ public class DashboardService {
 
     private final MemberMapper memberMapper;
     private final MemberCardMapper cardMapper;
-    private final CardTypeMapper cardTypeMapper;
     private final CheckinRecordMapper checkinMapper;
     private final BookingMapper bookingMapper;
     private final BizReminderMapper reminderMapper;
     private final CommissionMapper commissionMapper;
     private final CoachMapper coachMapper;
     private final com.gym.mapper.CourseCreditLedgerMapper ledgerMapper;
+    private final SalesService salesService;
     private final TimeService timeService;
 
     public DashboardService(MemberMapper memberMapper, MemberCardMapper cardMapper,
-                            CardTypeMapper cardTypeMapper, CheckinRecordMapper checkinMapper,
+                            CheckinRecordMapper checkinMapper,
                             BookingMapper bookingMapper, BizReminderMapper reminderMapper,
                             CommissionMapper commissionMapper, CoachMapper coachMapper,
                             com.gym.mapper.CourseCreditLedgerMapper ledgerMapper,
+                            SalesService salesService,
                             TimeService timeService) {
         this.memberMapper = memberMapper;
         this.cardMapper = cardMapper;
-        this.cardTypeMapper = cardTypeMapper;
         this.checkinMapper = checkinMapper;
         this.bookingMapper = bookingMapper;
         this.reminderMapper = reminderMapper;
         this.commissionMapper = commissionMapper;
         this.coachMapper = coachMapper;
         this.ledgerMapper = ledgerMapper;
+        this.salesService = salesService;
         this.timeService = timeService;
     }
 
@@ -72,7 +71,15 @@ public class DashboardService {
         data.put("date", date.toString());
         data.put("newMembers", countMember(date));
         data.put("cardsIssued", countCards(date));
-        data.put("cardSalesAmount", cardSalesAmount(date));
+
+        // 营业额统一走 SalesService，避免看板与营业记录页口径不一致
+        Map<String, Object> revenue = salesService.summaryFor(date);
+        data.put("cardSalesAmount", revenue.get("cardSalesAmount"));
+        data.put("courseSalesAmount", revenue.get("courseSalesAmount"));
+        data.put("rechargeAmount", revenue.get("rechargeAmount"));
+        data.put("totalRevenue", revenue.get("totalRevenue"));
+        data.put("courseLessonsSold", revenue.get("courseLessonsSold"));
+
         data.put("checkins", countCheckin(date));
         data.put("bookingsCreated", countBookingCreated(date));
         data.put("lessonsCompleted", countCompleted(date));
@@ -93,18 +100,6 @@ public class DashboardService {
         Long n = cardMapper.selectCount(new QueryWrapper<MemberCard>()
                 .apply("DATE(created_at) = {0}", date));
         return n == null ? 0 : n;
-    }
-
-    /** 今日售卡金额：按卡种标价累加（办卡时 price 存在 card_type 上），一条聚合 SQL。 */
-    private String cardSalesAmount(LocalDate date) {
-        List<Map<String, Object>> rows = cardMapper.salesByDay(date.atStartOfDay());
-        for (Map<String, Object> row : rows) {
-            if (date.toString().equals(String.valueOf(row.get("d")))) {
-                return new BigDecimal(String.valueOf(row.get("s")))
-                        .setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
-            }
-        }
-        return "0.00";
     }
 
     private long countCheckin(LocalDate date) {
@@ -131,6 +126,7 @@ public class DashboardService {
         List<com.gym.entity.CourseCreditLedger> rows = ledgerMapper.selectList(
                 new QueryWrapper<com.gym.entity.CourseCreditLedger>()
                         .lt("change_amount", 0)
+                        .ne("reason", "ACCOUNT_CANCELLED")
                         .apply("DATE(created_at) = {0}", date));
         long total = 0;
         for (com.gym.entity.CourseCreditLedger row : rows) {
@@ -191,21 +187,25 @@ public class DashboardService {
         }
 
         Map<Long, Long> completed = new LinkedHashMap<>();
+        Map<Long, java.util.Set<Long>> completedSessions = new LinkedHashMap<>();
         List<Booking> finished = bookingMapper.selectList(new QueryWrapper<Booking>()
                 .eq("status", "COMPLETED")
                 .apply("DATE_FORMAT(class_start_at, '%Y-%m') = {0}", period));
         for (Booking b : finished) {
             completed.merge(b.getCoachId(), 1L, Long::sum);
+            completedSessions.computeIfAbsent(b.getCoachId(), k -> new java.util.HashSet<>())
+                    .add(b.getSlotId());
         }
 
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Coach coach : coachMapper.selectList(new QueryWrapper<Coach>().orderByAsc("id"))) {
+        for (Coach coach : coachMapper.selectList(new QueryWrapper<Coach>().isNull("cancelled_at").orderByAsc("id"))) {
             Map<String, Object> item = new LinkedHashMap<>();
             BigDecimal commission = sums.getOrDefault(coach.getId(), BigDecimal.ZERO);
             item.put("coachId", coach.getId());
             item.put("coachName", coach.getName());
             item.put("level", coach.getLevel());
             item.put("completedLessons", completed.getOrDefault(coach.getId(), 0L));
+            item.put("completedSessions", completedSessions.getOrDefault(coach.getId(), java.util.Set.of()).size());
             item.put("teachingCommission",
                     commission.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
             list.add(item);

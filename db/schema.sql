@@ -4,7 +4,7 @@
 --
 -- 执行：mysql -uroot -p < db/schema.sql
 --
--- 说明：本文件覆盖"基础功能"所需核心表（14 张）。
+-- 说明：本文件覆盖基础功能、拔尖功能与扩展功能所需表（27 张）。
 --      体测档案 / 附件 等拔尖功能表，待《概要设计》评审后追加。
 -- ============================================================
 
@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS member (
   gender     VARCHAR(10) DEFAULT NULL,
   birthday   DATE        DEFAULT NULL,
   remark     VARCHAR(200) DEFAULT NULL,
+  cancelled_at DATETIME  DEFAULT NULL COMMENT '账号注销时间；非空表示资料已匿名化，历史记录保留',
   deleted    TINYINT     NOT NULL DEFAULT 0,
   created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -105,7 +106,7 @@ CREATE TABLE IF NOT EXISTS member (
 
 -- ------------------------------------------------------------
 -- 6. 会员卡（折扣在办卡时从 card_type 快照，之后改配置不影响老卡）
---    status: ACTIVE 正常 | FROZEN 冻结中 | EXPIRED 已过期 | USED_UP 次数用尽
+--    status: ACTIVE 正常 | FROZEN 冻结中 | EXPIRED 已过期 | USED_UP 次数用尽 | CANCELLED 已注销
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS member_card (
   id                  BIGINT        NOT NULL AUTO_INCREMENT,
@@ -121,6 +122,7 @@ CREATE TABLE IF NOT EXISTS member_card (
   balance             DECIMAL(10,2) DEFAULT NULL COMMENT '储值卡余额',
   discount_rate       DECIMAL(4,2)  NOT NULL DEFAULT 1.00 COMMENT '办卡时快照的折扣',
   single_price        DECIMAL(10,2) DEFAULT NULL COMMENT '办卡时快照的单次标价',
+  sale_amount         DECIMAL(10,2) DEFAULT NULL COMMENT '办卡时成交金额快照（补卡/历史卡为空，不计营业额）',
   version             INT           NOT NULL DEFAULT 0 COMMENT '乐观锁',
   deleted             TINYINT       NOT NULL DEFAULT 0,
   created_at          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -165,6 +167,7 @@ CREATE TABLE IF NOT EXISTS coach (
   level       VARCHAR(20)   NOT NULL COMMENT 'JUNIOR 初级 / SENIOR 高级',
   hourly_fee  DECIMAL(10,2) NOT NULL COMMENT '课时费',
   phone       VARCHAR(30)   DEFAULT NULL,
+  cancelled_at DATETIME     DEFAULT NULL COMMENT '账号注销时间；非空表示资料已匿名化，历史记录保留',
   deleted     TINYINT       NOT NULL DEFAULT 0,
   created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -183,6 +186,10 @@ CREATE TABLE IF NOT EXISTS coach_slot (
   capacity   INT         NOT NULL DEFAULT 1,
   booked     INT         NOT NULL DEFAULT 0,
   status     VARCHAR(20) NOT NULL DEFAULT 'OPEN' COMMENT 'OPEN/CLOSED/FULL',
+  attendance_status VARCHAR(20) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/SETTLED/COACH_ABSENT/FORCE_CANCELLED/PENDING_REVIEW/CANCELLED',
+  attendance_settled_at DATETIME DEFAULT NULL,
+  attendance_settled_by BIGINT DEFAULT NULL COMMENT '确认人 sys_user.id',
+  attendance_note VARCHAR(200) DEFAULT NULL,
   created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -199,12 +206,15 @@ CREATE TABLE IF NOT EXISTS booking (
   member_id     BIGINT      NOT NULL,
   coach_id      BIGINT      NOT NULL,
   slot_id       BIGINT      NOT NULL,
-  status        VARCHAR(20) NOT NULL DEFAULT 'BOOKED' COMMENT 'BOOKED/CANCELLED/COMPLETED/NO_SHOW',
+  status        VARCHAR(20) NOT NULL DEFAULT 'BOOKED' COMMENT 'BOOKED/CANCELLED/COMPLETED/NO_SHOW/COACH_CANCELLED/FORCE_CANCELLED',
   class_start_at DATETIME   NOT NULL COMMENT '开课时间，用于判断 2 小时取消规则',
   credits_used  INT         NOT NULL DEFAULT 1,
   booked_at     DATETIME    NOT NULL,
   cancelled_at  DATETIME    DEFAULT NULL,
   cancel_note   VARCHAR(200) DEFAULT NULL,
+  refunded      TINYINT     NOT NULL DEFAULT 0 COMMENT '异常取消/未到结算时是否已退课时',
+  settled_at    DATETIME    DEFAULT NULL COMMENT '班次结算时该学员状态的确认时间',
+  settle_note   VARCHAR(200) DEFAULT NULL,
   created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -227,7 +237,7 @@ CREATE TABLE IF NOT EXISTS course_credit_ledger (
   booking_id    BIGINT      DEFAULT NULL,
   change_amount INT         NOT NULL COMMENT '正数退回，负数消耗',
   balance_after INT         NOT NULL,
-  reason        VARCHAR(30) NOT NULL COMMENT 'BOOKING/CANCEL_REFUND/ADMIN_GRANT',
+  reason        VARCHAR(30) NOT NULL COMMENT 'BOOKING/CANCEL_REFUND/ADMIN_GRANT/PURCHASE/NO_SHOW_REFUND/COACH_CANCEL_REFUND/FORCE_MAJEURE_REFUND/ACCOUNT_CANCELLED',
   remark        VARCHAR(200) DEFAULT NULL,
   created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -275,12 +285,14 @@ CREATE TABLE IF NOT EXISTS commission (
   amount         DECIMAL(10,2) NOT NULL COMMENT '算出的提成',
   period         VARCHAR(20)   NOT NULL COMMENT '归属月份 yyyy-MM',
   booking_id     BIGINT        DEFAULT NULL,
+  slot_id        BIGINT        DEFAULT NULL COMMENT '上课提成按班次记一次；销售提成为空',
   member_card_id BIGINT        DEFAULT NULL,
   source         VARCHAR(30)   NOT NULL DEFAULT 'HUAWEI_FUNCTIONGRAPH',
   cloud_trace_id VARCHAR(64)   DEFAULT NULL,
   created_at     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_coach_period (coach_id, period, type)
+  KEY idx_coach_period (coach_id, period, type),
+  UNIQUE KEY uk_teaching_slot (slot_id, type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='提成（追加式）';
 
 -- ------------------------------------------------------------
@@ -433,7 +445,7 @@ CREATE TABLE IF NOT EXISTS balance_ledger (
   change_amount DECIMAL(10,2) NOT NULL COMMENT '正数=充值，负数=消费',
   balance_before DECIMAL(10,2) NOT NULL,
   balance_after DECIMAL(10,2) NOT NULL,
-  type VARCHAR(20) NOT NULL COMMENT 'RECHARGE/CONSUME',
+  type VARCHAR(20) NOT NULL COMMENT 'RECHARGE/CONSUME/REFUND/FORFEIT',
   operator_id BIGINT DEFAULT NULL,
   remark VARCHAR(200) DEFAULT NULL,
   idempotency_key VARCHAR(80) DEFAULT NULL COMMENT '充值幂等键',
@@ -496,3 +508,22 @@ CREATE TABLE IF NOT EXISTS salary_slip (
   PRIMARY KEY (id),
   UNIQUE KEY uk_coach_period (coach_id, period)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='月度工资结算单';
+
+-- 27. 付费课时购买（扩展功能，不计教练销售提成）
+--     amount = unit_price × lessons；created_at 走业务时钟，供营业额按天统计。
+CREATE TABLE IF NOT EXISTS course_purchase (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  member_id BIGINT NOT NULL,
+  lessons INT NOT NULL COMMENT '购买节数',
+  unit_price DECIMAL(10,2) NOT NULL COMMENT '前台手动输入的课时单价',
+  amount DECIMAL(10,2) NOT NULL COMMENT '成交金额 = 单价 × 节数',
+  payment_method VARCHAR(30) NOT NULL DEFAULT 'CASH' COMMENT 'CASH/WECHAT/ALIPAY/BANK_CARD/OTHER',
+  operator_id BIGINT DEFAULT NULL COMMENT '经办前台 sys_user.id',
+  remark VARCHAR(200) DEFAULT NULL,
+  idempotency_key VARCHAR(80) DEFAULT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_course_purchase_idem (idempotency_key),
+  KEY idx_member_time (member_id, created_at),
+  KEY idx_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='付费课时购买记录（扩展）';

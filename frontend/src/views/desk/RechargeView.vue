@@ -47,8 +47,8 @@
             </el-table-column>
             <el-table-column label="类型" width="90">
               <template #default="{ row }">
-                <el-tag :type="row.type === 'RECHARGE' ? 'success' : 'warning'" size="small">
-                  {{ row.type === 'RECHARGE' ? '充值' : '消费' }}
+                <el-tag :type="row.type === 'RECHARGE' ? 'success' : (row.type === 'FORFEIT' ? 'danger' : 'warning')" size="small">
+                  {{ balanceTypeLabel(row.type) }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -72,7 +72,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { cardLedger, rechargeCard } from '../../api/recharge'
 import { onCardChanged } from '../../utils/events'
-import { formatDateTime } from '../../utils/format'
+import { balanceTypeLabel, formatDateTime } from '../../utils/format'
 
 const cardNo = ref('')
 const amount = ref(500)

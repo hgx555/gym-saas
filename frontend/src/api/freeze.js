@@ -17,6 +17,11 @@ export async function listFreezes(params) {
   return toPage(list, params)
 }
 
+/** 会员本人的会籍冻结记录（会员级，不分卡） */
+export function listMyFreezes() {
+  return request.get('/freezes/mine')
+}
+
 export function createFreeze(data) {
   return request.post('/freezes', data)
 }

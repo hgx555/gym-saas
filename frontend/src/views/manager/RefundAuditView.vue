@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="退卡审批"
-      description="批准后：卡状态置 REFUNDED、余额/次数清零、写一条 REFUND 退款流水；驳回只记原因。"
+      description="批准后：卡停止使用、余额和次数清零，并写一条退款流水；驳回只记录原因。"
     >
       <template #actions>
         <el-button link type="primary" @click="load">刷新</el-button>
@@ -23,7 +23,7 @@
         </el-table-column>
         <el-table-column prop="cardNo" label="卡号" width="110" />
         <el-table-column label="卡类型" width="90">
-          <template #default="{ row }">{{ row.category === 'VALUE' ? '储值卡' : row.category === 'TIMES' ? '次卡' : row.category }}</template>
+          <template #default="{ row }">{{ cardCategoryLabel(row.category) }}</template>
         </el-table-column>
         <el-table-column label="退款金额" width="110" align="right">
           <template #default="{ row }">{{ Number(row.refund.refundAmount).toFixed(2) }}</template>
@@ -48,6 +48,7 @@ import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { approveRefund, listPendingRefunds, rejectRefund } from '../../api/refund'
+import { cardCategoryLabel } from '../../utils/format'
 
 const rows = ref([])
 const lastResult = ref(null)

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { login as loginApi, me as meApi } from '../api/auth'
+import { login as loginApi, me as meApi, register as registerApi } from '../api/auth'
 import {
   clearAuth,
   getStoredUser,
@@ -46,6 +46,27 @@ export const useUserStore = defineStore('user', {
       } finally {
         this.loading = false
       }
+    },
+
+    /** 会员自助注册成功后直接进入登录态 */
+    async register(form) {
+      this.loading = true
+      try {
+        const data = await registerApi(form)
+        this.token = data.token
+        this.user = data.user
+        setToken(data.token)
+        setStoredUser(data.user)
+        return data
+      } finally {
+        this.loading = false
+      }
+    },
+
+    /** 修改用户名后同步本地缓存 */
+    updateUser(patch) {
+      this.user = { ...(this.user || {}), ...(patch || {}) }
+      setStoredUser(this.user)
     },
 
     /** 页面刷新后补拉当前用户；失败交给调用方处理 */

@@ -157,8 +157,8 @@
         type="info"
         :closable="false"
         show-icon
-        title="Mock 说明"
-        description="当前链接是前端 mock 的形状；真实链接由后端调用 OBS SDK 生成，300 秒后失效。"
+        title="模拟数据说明"
+        description="当前链接是前端演示用的示例；真实链接由后端调用 OBS SDK 生成，300 秒后失效。"
       />
     </el-dialog>
 

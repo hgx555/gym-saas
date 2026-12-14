@@ -15,6 +15,9 @@ public class FreezeResult {
 
     private LocalDate newExpireDate;
 
+    /** 本次影响的会员卡数量（会籍下所有 ACTIVE 卡） */
+    private int affectedCards;
+
     /** 本年度已用次数（含本次） */
     private int usedThisYear;
 

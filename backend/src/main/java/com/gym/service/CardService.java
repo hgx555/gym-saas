@@ -13,6 +13,8 @@ import com.gym.mapper.CardTypeMapper;
 import com.gym.mapper.FreezeRequestMapper;
 import com.gym.mapper.MemberCardMapper;
 import com.gym.mapper.MemberMapper;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -29,13 +31,14 @@ public class CardService {
     private final CommissionService commissionService;
     private final AuditService auditService;
     private final FreezeRequestMapper freezeMapper;
+    private final FreezeGuardService freezeGuard;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CardService.class);
 
     public CardService(MemberCardMapper cardMapper, CardTypeMapper cardTypeMapper,
                        MemberMapper memberMapper, TimeService timeService,
                        CommissionService commissionService, AuditService auditService,
-                       FreezeRequestMapper freezeMapper) {
+                       FreezeRequestMapper freezeMapper, FreezeGuardService freezeGuard) {
         this.cardMapper = cardMapper;
         this.cardTypeMapper = cardTypeMapper;
         this.memberMapper = memberMapper;
@@ -43,6 +46,7 @@ public class CardService {
         this.commissionService = commissionService;
         this.auditService = auditService;
         this.freezeMapper = freezeMapper;
+        this.freezeGuard = freezeGuard;
     }
 
     @Transactional
@@ -51,6 +55,10 @@ public class CardService {
         if (member == null) {
             throw new BizException(40400, "会员不存在");
         }
+        if (member.getCancelledAt() != null) {
+            throw new BizException(40900, "该会员账号已注销，不能办卡");
+        }
+        freezeGuard.ensureNotFrozen(member.getId(), "办卡");
         CardType type = cardTypeMapper.selectById(req.getCardTypeId());
         if (type == null || type.getStatus() == null || type.getStatus() != 1) {
             throw new BizException(40400, "卡类型不存在或已停用");
@@ -87,6 +95,10 @@ public class CardService {
         // 快照：之后改卡类型不影响这张卡
         card.setDiscountRate(type.getDiscountRate());
         card.setSinglePrice(type.getSinglePrice());
+        // 成交金额快照：营业记录/看板按办卡时的价格统计，后续改卡种价格不影响历史营业额
+        card.setSaleAmount(type.getPrice() == null
+                ? BigDecimal.ZERO
+                : type.getPrice().setScale(2, RoundingMode.HALF_UP));
         card.setVersion(0);
         card.setDeleted(0);
         // 看板按业务日期聚合售卡金额；不能依赖数据库真实 CURRENT_TIMESTAMP，
@@ -133,7 +145,7 @@ public class CardService {
         if (card == null) return;
         LocalDate today = timeService.today();
         Long frozen = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
-                .eq("member_card_id", card.getId())
+                .eq("member_id", card.getMemberId())
                 .eq("status", "APPROVED")
                 .le("start_date", today)
                 .ge("end_date", today));

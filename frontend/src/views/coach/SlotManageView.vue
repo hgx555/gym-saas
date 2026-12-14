@@ -52,7 +52,7 @@
             :closable="false"
             show-icon
             title="演示提示"
-            description="Mock/演示时间固定在 2026-12-01 09:00，建议发布 2026-12-01 12:00 之后的时段。"
+            description="演示时间固定在 2026-12-01 09:00，建议发布 2026-12-01 12:00 之后的时段。"
           />
           <el-alert
             v-if="!coachId"
@@ -125,20 +125,15 @@
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag :type="bookingStatusType(row.status)" size="small">
+                <el-tag :type="bookingStatusTagType(row.status)" size="small">
                   {{ bookingStatusLabel(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="100">
+            <el-table-column label="操作" width="110">
               <template #default="{ row }">
-                <el-button
-                  link
-                  type="primary"
-                  :disabled="row.status !== 'BOOKED'"
-                  @click="complete(row)"
-                >
-                  确认上课
+                <el-button link type="primary" @click="openAttendance(row.slotId)">
+                  {{ row.status === 'BOOKED' ? '整班确认' : '查看' }}
                 </el-button>
               </template>
             </el-table-column>
@@ -146,6 +141,148 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <el-dialog
+      v-model="attendanceDialog.visible"
+      title="上课确认"
+      width="760px"
+      :close-on-click-modal="false"
+    >
+      <div v-loading="attendanceDialog.loading">
+        <el-descriptions v-if="attendanceDialog.slot" :column="2" border size="small">
+          <el-descriptions-item label="课程时间">
+            {{ formatDateTime(attendanceDialog.slot.startAt) }} ~
+            {{ formatDateTime(attendanceDialog.slot.endAt) }}
+          </el-descriptions-item>
+          <el-descriptions-item label="教练">
+            {{ attendanceDialog.coachName || '—' }}
+          </el-descriptions-item>
+          <el-descriptions-item label="班次状态">
+            <el-tag :type="attendanceStatusTagType(attendanceDialog.slot.attendanceStatus)" size="small">
+              {{ attendanceStatusLabel(attendanceDialog.slot.attendanceStatus) }}
+            </el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="预约人数">
+            {{ attendanceDialog.bookings.length }} 人
+          </el-descriptions-item>
+        </el-descriptions>
+
+        <el-alert
+          v-if="attendanceDialog.slot && !attendanceDialog.canSettle"
+          class="tip"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`该课程已结算：${attendanceStatusLabel(attendanceDialog.slot.attendanceStatus)}，不能再修改`"
+        />
+
+        <el-form v-if="attendanceDialog.canSettle" label-position="top" class="attendance-form">
+          <el-form-item label="教练是否到课">
+            <el-radio-group v-model="attendanceDialog.coachPresent">
+              <el-radio :label="true">教练已到课</el-radio>
+              <el-radio :label="false">教练未到 / 课程取消</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-alert
+            v-if="!attendanceDialog.coachPresent"
+            class="tip"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="`将取消整班课程，并为 ${bookedStudents.length} 名待上课学员各退回 1 课时`"
+          />
+
+          <el-form-item v-else label="学员到课情况">
+            <div class="roster-toolbar">
+              <el-button size="small" @click="setAllAttended(true)">全部到课</el-button>
+              <el-button size="small" @click="setAllAttended(false)">全部未到</el-button>
+              <span class="muted">未到学员不退回课时</span>
+            </div>
+          </el-form-item>
+
+          <el-table
+            v-if="attendanceDialog.bookings.length"
+            :data="attendanceDialog.bookings"
+            size="small"
+            stripe
+            class="roster-table"
+          >
+            <el-table-column prop="bookingNo" label="预约号" width="100" />
+            <el-table-column prop="memberName" label="学员" width="120" />
+            <el-table-column prop="memberNo" label="会员号" width="100" />
+            <el-table-column label="预约状态" width="120">
+              <template #default="{ row }">
+                <el-tag :type="bookingStatusTagType(row.status)" size="small">
+                  {{ bookingStatusLabel(row.status) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="到课情况" min-width="180">
+              <template #default="{ row }">
+                <el-radio-group
+                  v-if="attendanceDialog.canSettle && row.status === 'BOOKED' && attendanceDialog.coachPresent"
+                  v-model="attendanceDialog.attended[row.bookingId]"
+                >
+                  <el-radio :label="true">到课</el-radio>
+                  <el-radio :label="false">未到</el-radio>
+                </el-radio-group>
+                <span v-else class="muted">
+                  {{ row.status === 'BOOKED' ? '按整班规则处理' : bookingStatusLabel(row.status) }}
+                </span>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-alert
+            v-else
+            class="tip"
+            type="info"
+            :closable="false"
+            show-icon
+            title="该班次没有待上课学员"
+          />
+
+          <el-form-item v-if="!attendanceDialog.coachPresent" label="取消原因" class="tip">
+            <el-radio-group v-model="attendanceDialog.cancelReason">
+              <el-radio label="COACH_ABSENT">教练原因</el-radio>
+              <el-radio label="FORCE_MAJEURE">不可抗力</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-form-item label="备注（选填）">
+            <el-input
+              v-model="attendanceDialog.note"
+              type="textarea"
+              :rows="2"
+              maxlength="200"
+              show-word-limit
+              placeholder="例如：教练临时身体不适 / 场馆停电"
+            />
+          </el-form-item>
+        </el-form>
+
+        <el-alert
+          v-if="attendanceDialog.slot && !attendanceDialog.canSettle && attendanceDialog.slot.attendanceNote"
+          class="tip"
+          type="info"
+          :closable="false"
+          show-icon
+          :title="`结算备注：${attendanceDialog.slot.attendanceNote}`"
+        />
+      </div>
+
+      <template #footer>
+        <el-button @click="attendanceDialog.visible = false">关闭</el-button>
+        <el-button
+          v-if="attendanceDialog.canSettle"
+          type="primary"
+          :loading="attendanceDialog.submitting"
+          @click="submitAttendance"
+        >
+          提交结算
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -154,17 +291,20 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import {
-  completeBooking,
   createSlot,
   deleteSlot,
   listBookings,
   listSlots
 } from '../../api/booking'
+import { getSlotAttendance, settleSlotAttendance } from '../../api/attendance'
 import { searchMembers } from '../../api/member'
 import { getHealth } from '../../api/system'
 import { useUserStore } from '../../stores/user'
 import {
+  attendanceStatusLabel,
+  attendanceStatusTagType,
   bookingStatusLabel,
+  bookingStatusTagType,
   formatDateTime
 } from '../../utils/format'
 
@@ -183,6 +323,24 @@ const form = reactive({
   endAt: '',
   capacity: 1
 })
+
+const attendanceDialog = reactive({
+  visible: false,
+  loading: false,
+  submitting: false,
+  slot: null,
+  coachName: '',
+  bookings: [],
+  canSettle: false,
+  coachPresent: true,
+  cancelReason: 'COACH_ABSENT',
+  note: '',
+  attended: {}
+})
+
+const bookedStudents = computed(() =>
+  attendanceDialog.bookings.filter((booking) => booking.status === 'BOOKED')
+)
 
 function slotStatusLabel(status) {
   return {
@@ -239,15 +397,6 @@ async function loadMembers() {
   } catch (e) {
     memberMap.value = {}
   }
-}
-
-function bookingStatusType(status) {
-  return {
-    BOOKED: 'success',
-    CANCELLED: 'info',
-    COMPLETED: 'primary',
-    NO_SHOW: 'warning'
-  }[status] || 'info'
 }
 
 async function loadSlots() {
@@ -319,18 +468,85 @@ async function remove(row) {
   }
 }
 
-async function complete(row) {
+async function openAttendance(slotId) {
+  attendanceDialog.visible = true
+  attendanceDialog.loading = true
+  attendanceDialog.slot = null
+  attendanceDialog.coachName = ''
+  attendanceDialog.bookings = []
+  attendanceDialog.canSettle = false
+  attendanceDialog.coachPresent = true
+  attendanceDialog.cancelReason = 'COACH_ABSENT'
+  attendanceDialog.note = ''
+  attendanceDialog.attended = {}
+
   try {
-    await ElMessageBox.confirm(
-      `确认 ${formatDateTime(row.classStartAt)} 的课程已完成？确认后将触发上课提成云端计算。`,
-      '确认上课',
-      { type: 'info', confirmButtonText: '确认', cancelButtonText: '取消' }
-    )
-    await completeBooking(row.id)
-    ElMessage.success('已确认上课，上课提成已触发')
-    await loadBookings()
+    const data = await getSlotAttendance(slotId)
+    attendanceDialog.slot = data.slot
+    attendanceDialog.coachName = data.coachName
+    attendanceDialog.bookings = data.bookings || []
+    attendanceDialog.canSettle = Boolean(data.canSettle)
+    attendanceDialog.note = data.slot?.attendanceNote || ''
+    const choices = {}
+    for (const booking of attendanceDialog.bookings) {
+      if (booking.status === 'BOOKED') choices[booking.bookingId] = true
+    }
+    attendanceDialog.attended = choices
   } catch (e) {
-    // 用户取消或接口失败
+    attendanceDialog.visible = false
+  } finally {
+    attendanceDialog.loading = false
+  }
+}
+
+function setAllAttended(value) {
+  for (const booking of bookedStudents.value) {
+    attendanceDialog.attended[booking.bookingId] = value
+  }
+}
+
+async function submitAttendance() {
+  if (!attendanceDialog.slot || !attendanceDialog.canSettle) return
+  if (!attendanceDialog.coachPresent) {
+    if (!attendanceDialog.cancelReason) {
+      ElMessage.warning('请选择取消原因')
+      return
+    }
+    try {
+      await ElMessageBox.confirm(
+        `确定取消 ${formatDateTime(attendanceDialog.slot.startAt)} 的整班课程吗？\n` +
+          `将为 ${bookedStudents.value.length} 名待上课学员各退回 1 课时。`,
+        '确认取消课程',
+        { type: 'warning', confirmButtonText: '确认取消', cancelButtonText: '返回' }
+      )
+    } catch (e) {
+      return
+    }
+  }
+
+  const students = bookedStudents.value.map((booking) => ({
+    bookingId: booking.bookingId,
+    attended: Boolean(attendanceDialog.attended[booking.bookingId])
+  }))
+  attendanceDialog.submitting = true
+  try {
+    const result = await settleSlotAttendance(attendanceDialog.slot.id, {
+      coachPresent: attendanceDialog.coachPresent,
+      cancelReason: attendanceDialog.coachPresent ? null : attendanceDialog.cancelReason,
+      note: attendanceDialog.note || null,
+      students
+    })
+    if (attendanceDialog.coachPresent) {
+      ElMessage.success(
+        `已结算：到课 ${result.attendedCount ?? 0} 人，未到 ${result.noShowCount ?? 0} 人`
+      )
+    } else {
+      ElMessage.success(`已取消课程，退回 ${result.refundedCount ?? 0} 名学员的课时`)
+    }
+    attendanceDialog.visible = false
+    await Promise.all([loadSlots(), loadBookings()])
+  } finally {
+    attendanceDialog.submitting = false
   }
 }
 
@@ -356,5 +572,21 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.attendance-form {
+  margin-top: 16px;
+}
+.roster-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.roster-table {
+  margin: 8px 0 18px;
+}
+.muted {
+  color: #909399;
+  font-size: 12px;
 }
 </style>

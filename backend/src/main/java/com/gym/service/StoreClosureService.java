@@ -148,6 +148,8 @@ public class StoreClosureService {
                         .eq("id", booking.getId())
                         .eq("status", "BOOKED")
                         .set("status", "CANCELLED")
+                        .set("refunded", 1)
+                        .set("settled_at", now)
                         .set("cancelled_at", now)
                         .set("cancel_note", "门店停业，系统自动取消"));
                 if (rows == 0) {
@@ -185,7 +187,7 @@ public class StoreClosureService {
             notifiedMembers++;
         }
         int notifiedCoaches = 0;
-        for (Coach coach : coachMapper.selectList(new QueryWrapper<Coach>())) {
+        for (Coach coach : coachMapper.selectList(new QueryWrapper<Coach>().isNull("cancelled_at"))) {
             CoachNotice notice = new CoachNotice();
             notice.setCoachId(coach.getId());
             notice.setType("STORE_CLOSURE");

@@ -18,6 +18,8 @@ export const MENU_GROUPS = [
   { path: '/desk/recharge', title: '储值卡充值', roles: ['RECEPTION', 'MANAGER'] },
   { path: '/desk/refund', title: '退卡退费', roles: ['MEMBER', 'RECEPTION'] },
   { path: '/desk/loss', title: '挂失补卡', roles: ['RECEPTION', 'MANAGER'] },
+  { path: '/sales', title: '售课与营业记录', roles: ['RECEPTION'] },
+  { path: '/attendance', title: '上课记录', roles: ['RECEPTION'] },
       // 店长的“提醒中心”放在店长工作台，避免同一菜单出现两次
       { path: '/reminders', title: '提醒中心', roles: ['RECEPTION'] }
     ]
@@ -27,6 +29,7 @@ export const MENU_GROUPS = [
     roles: ['COACH'],
     items: [
       { path: '/coach/slots', title: '我的时段', roles: ['COACH'] },
+      { path: '/attendance', title: '我的上课记录', roles: ['COACH'] },
       { path: '/coach/leave', title: '我的请假', roles: ['COACH'] },
       { path: '/coach/notices', title: '我的通知', roles: ['COACH'] },
   { path: '/coach/salary', title: '我的工资单', roles: ['COACH'] },
@@ -39,6 +42,7 @@ export const MENU_GROUPS = [
     roles: ['MEMBER'],
     items: [
       { path: '/member/bookings', title: '预约课时', roles: ['MEMBER'] },
+      { path: '/attendance', title: '我的上课记录', roles: ['MEMBER'] },
       { path: '/member/freeze', title: '会籍冻结', roles: ['MEMBER'] },
       { path: '/member/notices', title: '我的通知', roles: ['MEMBER'] },
   { path: '/desk/refund', title: '退卡退费', roles: ['MEMBER'] },
@@ -51,6 +55,9 @@ export const MENU_GROUPS = [
     roles: ['MANAGER'],
     items: [
       { path: '/manager/dashboard', title: '经营看板', roles: ['MANAGER'] },
+      { path: '/sales', title: '营业记录', roles: ['MANAGER'] },
+      { path: '/attendance', title: '上课记录', roles: ['MANAGER'] },
+      { path: '/manager/coaches', title: '教练管理', roles: ['MANAGER'] },
       { path: '/manager/freeze-audit', title: '冻结审批', roles: ['MANAGER'] },
       { path: '/manager/leave-audit', title: '请假审批', roles: ['MANAGER'] },
       { path: '/manager/store-closure', title: '停业公告', roles: ['MANAGER'] },

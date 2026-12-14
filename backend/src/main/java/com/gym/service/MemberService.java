@@ -51,13 +51,22 @@ public class MemberService {
         return member;
     }
 
+    /** 业务操作前校验：已注销会员不能再办卡、充值、预约、售课、体测等。 */
+    public Member requireActive(Long id) {
+        Member member = require(id);
+        if (member.getCancelledAt() != null) {
+            throw new BizException(40900, "该会员账号已注销，不能继续操作");
+        }
+        return member;
+    }
+
     public Member byMemberNo(String memberNo) {
         return memberMapper.selectOne(new QueryWrapper<Member>().eq("member_no", memberNo).last("limit 1"));
     }
 
     /** 关键字：会员号精确或姓名/手机号模糊。 */
     public List<Member> search(String keyword) {
-        QueryWrapper<Member> qw = new QueryWrapper<>();
+        QueryWrapper<Member> qw = new QueryWrapper<Member>().isNull("cancelled_at");
         if (keyword != null && !keyword.isBlank()) {
             String k = keyword.trim();
             qw.and(w -> w.eq("member_no", k).or().like("name", k).or().like("phone", k));

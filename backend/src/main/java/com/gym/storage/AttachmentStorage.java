@@ -17,6 +17,9 @@ public interface AttachmentStorage {
     /** 读取对象（local 实现用；obs 实现走签名 URL，不经过后端）。 */
     byte[] read(String objectKey);
 
+    /** 删除对象（账号注销清理体测附件时使用；best-effort）。 */
+    void delete(String objectKey);
+
     /**
      * 生成临时访问链接。
      *

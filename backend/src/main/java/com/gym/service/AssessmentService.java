@@ -58,6 +58,9 @@ public class AssessmentService {
         if (member == null) {
             throw new BizException(40400, "会员不存在");
         }
+        if (member.getCancelledAt() != null) {
+            throw new BizException(40900, "该会员账号已注销，不能录入体测");
+        }
         validateHeartRate(heartRate);
 
         LocalDate date = (testDate == null || testDate.isBlank())

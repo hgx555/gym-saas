@@ -27,6 +27,16 @@ public class CoachSlot {
     /** OPEN / CLOSED / FULL */
     private String status;
 
+    /** 班次到课结算：PENDING / SETTLED / COACH_ABSENT / FORCE_CANCELLED / PENDING_REVIEW / CANCELLED */
+    private String attendanceStatus;
+
+    private LocalDateTime attendanceSettledAt;
+
+    /** 确认人 sys_user.id */
+    private Long attendanceSettledBy;
+
+    private String attendanceNote;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
