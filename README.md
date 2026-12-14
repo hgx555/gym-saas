@@ -2,7 +2,7 @@
 
 > 软件工程导论 · 实验 14 ｜ 4 人小组 ｜ 2026 秋季
 
-单店健身房管理系统：会员卡（期限卡/次卡/储值卡）、私教预约与课时、销售与上课提成、会籍冻结与续费提醒、体测档案。
+单店健身房管理系统：会员卡（期限卡/次卡/储值卡）、私教预约与课时、销售与上课提成、会籍冻结与续费提醒、体测档案，以及前台售课与营业记录（售卡/课时/充值按天汇总）、整班上课确认与到课记录，以及会员/教练账号注销（个人资料匿名化、历史记录保留）。
 **提成与提醒由华为云 FunctionGraph 函数工作流计算**，附件存华为云 OBS 并通过临时签名链接访问。
 
 ---
@@ -37,6 +37,10 @@ gym-saas/
 ```bash
 # 1) 建库并初始化数据（先装好 MySQL 8，密码写进 backend/src/main/resources/application-local.yml）
 mysql -uroot -p < db/schema.sql
+# 已有旧库升级（新库也可重复执行）
+mysql -uroot -p gym < db/migration-v0.8-revenue.sql
+mysql -uroot -p gym < db/migration-v0.9-attendance.sql
+mysql -uroot -p gym < db/migration-v0.10-account-cancel.sql
 mysql -uroot -p gym < db/seed.sql
 
 # 2) 启动后端（IDEA 里运行 GymApplication，或命令行）
@@ -58,7 +62,7 @@ cd frontend && npm install && npm run dev
 | 前端开发 | `cd frontend && npm run dev` |
 | 前端打包 | `cd frontend && npm run build` |
 | 接口文档 | 启动后访问 `http://localhost:8080/swagger-ui/index.html` |
-| **数据库自检** | 启动后访问 `http://localhost:8080/api/system/db-check`（返回 `connected:true` 且 `tableCount:14` 才算装好） |
+| **数据库自检** | 启动后访问 `http://localhost:8080/api/system/db-check`（返回 `connected:true` 且 `tableCount:27` 才算装好） |
 | 重置演示数据 | `mysql -uroot -p gym < db/demo_reset.sql` 后重跑 `db/seed.sql` |
 
 ## 五、文档索引

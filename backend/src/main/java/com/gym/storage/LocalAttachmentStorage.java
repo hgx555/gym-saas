@@ -51,6 +51,15 @@ public class LocalAttachmentStorage implements AttachmentStorage {
     }
 
     @Override
+    public void delete(String objectKey) {
+        try {
+            Files.deleteIfExists(resolve(objectKey));
+        } catch (IOException e) {
+            throw new com.gym.common.BizException(50000, "附件删除失败");
+        }
+    }
+
+    @Override
     public String signedUrl(String objectKey, int seconds) {
         return signedUrlService.sign(objectKey, seconds);
     }

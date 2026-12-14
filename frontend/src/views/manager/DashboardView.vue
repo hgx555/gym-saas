@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="经营看板"
-      description="今日售卡额、核销人次、新增会员、预约与完成、课时消耗、待处理提醒；近 7 日趋势与本月教练产能。只读。"
+      description="今日总营业额（售卡 + 课时 + 充值）、核销人次、新增会员、预约与完成、课时消耗、待处理提醒；近 7 日趋势与本月教练产能。只读。"
     >
       <template #actions>
         <el-date-picker
@@ -57,7 +57,7 @@
 
       <el-col :xs="24" :md="10">
         <el-card shadow="never">
-          <template #header><b>本月教练产能（完成课时 / 上课提成）</b></template>
+          <template #header><b>本月教练产能（学员人次 / 完成班次 / 上课提成）</b></template>
           <el-table :data="ranking" size="small" stripe empty-text="本月还没有教练数据">
             <el-table-column prop="coachName" label="教练" />
             <el-table-column prop="level" label="等级" width="90">
@@ -67,7 +67,8 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="completedLessons" label="完成课时" width="100" align="center" />
+            <el-table-column prop="completedLessons" label="学员人次" width="100" align="center" />
+            <el-table-column prop="completedSessions" label="完成班次" width="100" align="center" />
             <el-table-column prop="teachingCommission" label="上课提成" width="110" align="right" />
           </el-table>
         </el-card>
@@ -86,7 +87,30 @@ const date = ref('')
 const data = ref({})
 
 const kpis = computed(() => [
-  { label: '售卡金额', value: data.value.cardSalesAmount ?? '0.00', hint: `本日办卡 ${data.value.cardsIssued ?? 0} 张`, cls: 'kpi__value--money' },
+  {
+    label: '今日总营业额',
+    value: `¥${data.value.totalRevenue ?? '0.00'}`,
+    hint: '售卡 + 课时 + 充值',
+    cls: 'kpi__value--total'
+  },
+  {
+    label: '售卡营业额',
+    value: `¥${data.value.cardSalesAmount ?? '0.00'}`,
+    hint: `本日办卡 ${data.value.cardsIssued ?? 0} 张`,
+    cls: 'kpi__value--money'
+  },
+  {
+    label: '课时营业额',
+    value: `¥${data.value.courseSalesAmount ?? '0.00'}`,
+    hint: `本日售出 ${data.value.courseLessonsSold ?? 0} 节课`,
+    cls: 'kpi__value--course'
+  },
+  {
+    label: '充值营业额',
+    value: `¥${data.value.rechargeAmount ?? '0.00'}`,
+    hint: '储值卡充值合计',
+    cls: 'kpi__value--recharge'
+  },
   { label: '核销人次', value: data.value.checkins ?? 0, hint: `消耗课时 ${data.value.creditsConsumed ?? 0}`, cls: '' },
   { label: '新增会员', value: data.value.newMembers ?? 0, hint: `预约 ${data.value.bookingsCreated ?? 0} 笔`, cls: '' },
   { label: '待处理提醒', value: data.value.remindersPending ?? 0, hint: '未标记已处理', cls: 'kpi__value--warn' }
@@ -129,6 +153,15 @@ onMounted(load)
 }
 .kpi__value--money {
   color: #409eff;
+}
+.kpi__value--course {
+  color: #67c23a;
+}
+.kpi__value--recharge {
+  color: #e6a23c;
+}
+.kpi__value--total {
+  color: #f56c6c;
 }
 .kpi__value--warn {
   color: #e6a23c;

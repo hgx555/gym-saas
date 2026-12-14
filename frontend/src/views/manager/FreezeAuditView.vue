@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="冻结审批"
-      description="会员提交冻结申请后为 PENDING，到期日不变；店长批准才顺延。已批准的冻结可提前解冻，只顺延实际冻结天数。"
+      description="会员提交会籍冻结申请后进入待审批，到期日不变；店长批准才顺延全部有效卡。已批准的冻结可提前解冻，只顺延实际冻结天数。"
     >
       <template #actions>
         <el-button link type="primary" @click="load">刷新</el-button>
@@ -20,12 +20,12 @@
 
       <el-table :data="rows" size="small" stripe empty-text="暂无待审批的冻结申请">
         <el-table-column prop="id" label="单号" width="80" />
-        <el-table-column prop="memberCardId" label="会员卡" width="90" />
         <el-table-column prop="memberId" label="会员" width="80" />
         <el-table-column label="冻结区间" min-width="190">
           <template #default="{ row }">{{ row.startDate }} ~ {{ row.endDate }}</template>
         </el-table-column>
         <el-table-column prop="days" label="天数" width="70" />
+        <el-table-column prop="reason" label="申请原因" min-width="130" show-overflow-tooltip />
         <el-table-column label="申请时间" width="165">
           <template #default="{ row }">{{ formatDateTime(row.appliedAt) }}</template>
         </el-table-column>
@@ -48,12 +48,12 @@
 
       <el-table :data="activeRows" size="small" stripe empty-text="暂无已批准且未结束的冻结">
         <el-table-column prop="id" label="单号" width="80" />
-        <el-table-column prop="memberCardId" label="会员卡" width="90" />
         <el-table-column prop="memberId" label="会员" width="80" />
         <el-table-column label="冻结区间" min-width="190">
           <template #default="{ row }">{{ row.startDate }} ~ {{ row.endDate }}</template>
         </el-table-column>
         <el-table-column prop="days" label="天数" width="70" />
+        <el-table-column prop="reason" label="申请原因" min-width="130" show-overflow-tooltip />
         <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button size="small" type="warning" :loading="busy" @click="doUnfreeze(row)">

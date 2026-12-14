@@ -16,19 +16,29 @@ public class SlotService {
     private final CoachSlotMapper slotMapper;
     private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
     private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
+    private final com.gym.mapper.CoachMapper coachMapper;
     private final com.gym.config.TimeService timeService;
 
     public SlotService(CoachSlotMapper slotMapper,
                        com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
                        com.gym.mapper.StoreClosureMapper storeClosureMapper,
+                       com.gym.mapper.CoachMapper coachMapper,
                        com.gym.config.TimeService timeService) {
         this.slotMapper = slotMapper;
         this.coachLeaveMapper = coachLeaveMapper;
         this.storeClosureMapper = storeClosureMapper;
+        this.coachMapper = coachMapper;
         this.timeService = timeService;
     }
 
     public CoachSlot publish(SlotPublishRequest req) {
+        com.gym.entity.Coach coach = coachMapper.selectById(req.getCoachId());
+        if (coach == null) {
+            throw new BizException(40400, "教练不存在");
+        }
+        if (coach.getCancelledAt() != null) {
+            throw new BizException(40900, "该教练账号已注销，不能发布时段");
+        }
         LocalDateTime start;
         LocalDateTime end;
         try {
@@ -82,6 +92,7 @@ public class SlotService {
         slot.setCapacity(req.getCapacity() == null || req.getCapacity() < 1 ? 1 : req.getCapacity());
         slot.setBooked(0);
         slot.setStatus("OPEN");
+        slot.setAttendanceStatus("PENDING");
         slotMapper.insert(slot);
         return slot;
     }

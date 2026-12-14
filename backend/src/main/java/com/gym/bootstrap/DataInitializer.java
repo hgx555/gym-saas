@@ -57,6 +57,8 @@ public class DataInitializer implements CommandLineRunner {
         } else {
             log.info("sys_user 已有 {} 条记录，跳过账号初始化", count);
         }
+        // 演示数据重置后，如果演示会员/教练已被注销，重启后端时补回演示账号（不恢复真实注销数据）。
+        ensureDemoAccounts();
 
         bindMemberAccount();
         bindCoachAccount();
@@ -67,11 +69,33 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 
+    private void ensureDemoAccounts() {
+        if (findByUsername("member") == null) {
+            Member member = memberMapper.selectById(DEMO_MEMBER_ID);
+            if (member != null && member.getUserId() == null && member.getCancelledAt() == null) {
+                create("member", "张三", "MEMBER");
+                log.info("演示会员账号已被清理且档案已重置，重新创建 member 演示账号");
+            }
+        }
+        if (findByUsername("coach") == null) {
+            Coach coach = coachMapper.selectOne(new QueryWrapper<Coach>()
+                    .eq("coach_no", "C002").last("limit 1"));
+            if (coach != null && coach.getUserId() == null && coach.getCancelledAt() == null) {
+                create("coach", "王教练", "COACH");
+                log.info("演示教练账号已被清理且档案已重置，重新创建 coach 演示账号");
+            }
+        }
+    }
+
     /** 会员账号 → 会员档案（member.user_id）。 */
     private void bindMemberAccount() {
         SysUser user = findByUsername("member");
         Member member = memberMapper.selectById(DEMO_MEMBER_ID);
         if (user != null && member != null && member.getUserId() == null) {
+            Long linked = memberMapper.selectCount(new QueryWrapper<Member>().eq("user_id", user.getId()));
+            if (linked != null && linked > 0) {
+                return;
+            }
             member.setUserId(user.getId());
             memberMapper.updateById(member);
             log.info("已绑定 member#{} 与登录账号 {}", member.getId(), user.getUsername());
@@ -84,6 +108,10 @@ public class DataInitializer implements CommandLineRunner {
         Coach coach = coachMapper.selectOne(new QueryWrapper<Coach>()
                 .eq("coach_no", "C002").last("limit 1"));
         if (user != null && coach != null && coach.getUserId() == null) {
+            Long linked = coachMapper.selectCount(new QueryWrapper<Coach>().eq("user_id", user.getId()));
+            if (linked != null && linked > 0) {
+                return;
+            }
             coach.setUserId(user.getId());
             coachMapper.updateById(coach);
             log.info("已绑定 coach#{}（{}）与登录账号 {}", coach.getId(), coach.getName(), user.getUsername());

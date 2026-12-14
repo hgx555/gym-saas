@@ -36,6 +36,9 @@ public class Commission {
 
     private Long bookingId;
 
+    /** 上课提成按班次记一次；销售提成为空 */
+    private Long slotId;
+
     private Long memberCardId;
 
     private String source;

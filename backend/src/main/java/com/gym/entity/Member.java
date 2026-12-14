@@ -31,6 +31,9 @@ public class Member {
 
     private String remark;
 
+    /** 非空表示账号已注销（资料已匿名化，历史记录保留） */
+    private LocalDateTime cancelledAt;
+
     @TableLogic
     private Integer deleted;
 

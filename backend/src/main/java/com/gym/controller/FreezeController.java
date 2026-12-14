@@ -36,13 +36,24 @@ public class FreezeController {
         this.currentUser = currentUser;
     }
 
-    @Operation(summary = "提交冻结申请（会员本人；前台/店长可代申请）")
+    @Operation(summary = "提交会籍冻结申请（会员本人；前台/店长可代申请）")
     @PostMapping
     @RequireRole({"MEMBER", "RECEPTION", "MANAGER"})
     public R<FreezeResult> apply(@Valid @RequestBody FreezeApplyRequest req, HttpServletRequest request) {
         Long operatorId = (Long) request.getAttribute(AuthInterceptor.ATTR_USER_ID);
         Long actorMemberId = currentUser.memberIdOrNull(request);
-        return R.ok(freezeService.apply(req, operatorId, actorMemberId));
+        Long targetMemberId = actorMemberId != null ? actorMemberId : req.getMemberId();
+        if (targetMemberId == null) {
+            throw new com.gym.common.BizException(40000, "请指定会员");
+        }
+        return R.ok(freezeService.apply(req, operatorId, targetMemberId));
+    }
+
+    @Operation(summary = "我的会籍冻结记录（会员）")
+    @GetMapping("/mine")
+    @RequireRole({"MEMBER"})
+    public R<List<FreezeRequest>> mine(HttpServletRequest request) {
+        return R.ok(freezeService.historyByMember(currentUser.requireMemberId(request)));
     }
 
     @Operation(summary = "待审批列表（店长）")

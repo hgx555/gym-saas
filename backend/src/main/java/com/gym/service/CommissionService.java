@@ -10,8 +10,10 @@ import com.gym.common.TraceIdHolder;
 import com.gym.config.TimeService;
 import com.gym.entity.Booking;
 import com.gym.entity.Coach;
+import com.gym.entity.CoachSlot;
 import com.gym.entity.Commission;
 import com.gym.mapper.CoachMapper;
+import com.gym.mapper.CoachSlotMapper;
 import com.gym.mapper.CommissionMapper;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -19,6 +21,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,18 +38,20 @@ public class CommissionService {
     private final CommissionMapper commissionMapper;
     private final CoachMapper coachMapper;
     private final com.gym.mapper.BookingMapper bookingMapper;
+    private final CoachSlotMapper slotMapper;
     private final CloudFunctionClient cloudClient;
     private final SysConfigService configService;
     private final TimeService timeService;
     private final ObjectMapper objectMapper;
 
     public CommissionService(CommissionMapper commissionMapper, CoachMapper coachMapper,
-                             com.gym.mapper.BookingMapper bookingMapper,
+                             com.gym.mapper.BookingMapper bookingMapper, CoachSlotMapper slotMapper,
                              CloudFunctionClient cloudClient, SysConfigService configService,
                              TimeService timeService, ObjectMapper objectMapper) {
         this.commissionMapper = commissionMapper;
         this.coachMapper = coachMapper;
         this.bookingMapper = bookingMapper;
+        this.slotMapper = slotMapper;
         this.cloudClient = cloudClient;
         this.configService = configService;
         this.timeService = timeService;
@@ -80,9 +85,24 @@ public class CommissionService {
         return commission;
     }
 
-    /** 上课提成：课时费 × 系数 × 1 节，由云端计算（每完成一节课记一笔）。 */
-    public Commission recordTeaching(Booking booking) {
-        Coach coach = coachMapper.selectById(booking.getCoachId());
+    /**
+     * 上课提成：按班次记一次，课时费 × 系数 × 1 节。
+     *
+     * 多人班次不能按每个 COMPLETED 预约重复计提成；slot_id 唯一索引兜底并发。
+     */
+    public Commission recordTeachingSession(CoachSlot slot, Booking representative) {
+        if (slot == null) {
+            throw new BizException(40900, "缺少班次信息，无法计算上课提成");
+        }
+        Commission exists = commissionMapper.selectOne(new QueryWrapper<Commission>()
+                .eq("slot_id", slot.getId())
+                .eq("type", "TEACHING")
+                .last("limit 1"));
+        if (exists != null) {
+            return exists;
+        }
+
+        Coach coach = coachMapper.selectById(slot.getCoachId());
         if (coach == null) {
             throw new BizException(40400, "教练不存在，无法计算提成");
         }
@@ -96,7 +116,7 @@ public class CommissionService {
         event.put("type", "TEACHING");
         event.put("coachLevel", coach.getLevel().toUpperCase());
         event.put("hourlyFee", coach.getHourlyFee().setScale(2, RoundingMode.HALF_UP).toPlainString());
-        event.put("sessions", booking.getCreditsUsed() == null ? 1 : booking.getCreditsUsed());
+        event.put("sessions", 1);
         event.put("coefficient", coefficient.toPlainString());
         event.put("traceId", TraceIdHolder.get());
 
@@ -107,14 +127,30 @@ public class CommissionService {
         commission.setType("TEACHING");
         commission.setBaseAmount(coach.getHourlyFee().setScale(2, RoundingMode.HALF_UP));
         commission.setCoefficient(coefficient);
-        commission.setSessions(booking.getCreditsUsed() == null ? 1 : booking.getCreditsUsed());
+        commission.setSessions(1);
         commission.setAmount(new BigDecimal(response.path("teachingCommission").asText("0")));
         commission.setPeriod(timeService.now().format(PERIOD));
-        commission.setBookingId(booking.getId());
+        commission.setBookingId(representative == null ? null : representative.getId());
+        commission.setSlotId(slot.getId());
         commission.setSource(response.path("source").asText("HUAWEI_FUNCTIONGRAPH"));
         commission.setCloudTraceId(response.path("traceId").asText(null));
-        commissionMapper.insert(commission);
-        return commission;
+        try {
+            commissionMapper.insert(commission);
+            return commission;
+        } catch (DuplicateKeyException e) {
+            Commission existing = commissionMapper.selectOne(new QueryWrapper<Commission>()
+                    .eq("slot_id", slot.getId()).eq("type", "TEACHING").last("limit 1"));
+            if (existing != null) {
+                return existing;
+            }
+            throw e;
+        }
+    }
+
+    /** 兼容旧的单人确认入口：按班次查一次提成。 */
+    public Commission recordTeaching(Booking booking) {
+        CoachSlot slot = slotMapper.selectById(booking.getSlotId());
+        return recordTeachingSession(slot, booking);
     }
 
     /**

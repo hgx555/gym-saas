@@ -91,7 +91,7 @@ default-character-set=utf8mb4
 
 try {
     # ---------- 4. 依次执行 SQL ----------
-    $files = @("db\schema.sql", "db\seed.sql")
+    $files = @("db\schema.sql", "db\migration-v0.8-revenue.sql", "db\migration-v0.9-attendance.sql", "db\migration-v0.10-account-cancel.sql", "db\seed.sql")
     if (-not $SkipFixtures) { $files += "db\demo_fixtures.sql" }
 
     foreach ($rel in $files) {
@@ -133,14 +133,14 @@ try {
 
     Write-Host ""
     Write-Host "建库完成。期望结果：" -ForegroundColor Green
-    Write-Host "  tables_in_gym = 17"
+    Write-Host "  tables_in_gym = 27"
     Write-Host "  card_types    = 3"
     Write-Host "  member_card   = MK0001 / 1000.00 / 0.80 / 100.00 / 2026-12-31"
     Write-Host ""
     Write-Host "下一步：" -ForegroundColor Cyan
     Write-Host "  1) 把 MySQL 密码写进 backend\src\main\resources\application-local.yml（连同华为云 AK/SK）"
     Write-Host "  2) cd backend; mvn spring-boot:run"
-    Write-Host "  3) curl.exe -s http://localhost:8080/api/system/db-check     # 应返回 tableCount: 17"
+    Write-Host "  3) curl.exe -s http://localhost:8080/api/system/db-check     # 应返回 tableCount: 27"
 }
 finally {
     Remove-Item $optFile -ErrorAction SilentlyContinue

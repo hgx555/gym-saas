@@ -65,7 +65,7 @@
             type="info"
             :closable="false"
             show-icon
-            title="Mock 提示"
+            title="演示提示"
             description="当前保存只改前端内存；刷新页面会恢复 seed 默认值。"
           />
         </el-card>

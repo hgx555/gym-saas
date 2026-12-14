@@ -3,6 +3,8 @@ package com.gym.interceptor;
 import com.gym.annotation.RequireRole;
 import com.gym.common.BizException;
 import com.gym.common.JwtUtil;
+import com.gym.entity.SysUser;
+import com.gym.mapper.SysUserMapper;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -28,9 +30,11 @@ public class AuthInterceptor implements HandlerInterceptor {
     public static final String ATTR_USERNAME = "currentUsername";
 
     private final JwtUtil jwtUtil;
+    private final SysUserMapper userMapper;
 
-    public AuthInterceptor(JwtUtil jwtUtil) {
+    public AuthInterceptor(JwtUtil jwtUtil, SysUserMapper userMapper) {
         this.jwtUtil = jwtUtil;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -51,9 +55,15 @@ public class AuthInterceptor implements HandlerInterceptor {
             throw new BizException(40100, "未登录或登录已过期");
         }
 
-        String role = String.valueOf(claims.get("role"));
-        request.setAttribute(ATTR_USER_ID, Long.valueOf(claims.getSubject()));
-        request.setAttribute(ATTR_USERNAME, String.valueOf(claims.get("username")));
+        Long userId = Long.valueOf(claims.getSubject());
+        // 账号注销/停用后旧 token 必须立即失效，不能只信 JWT 里的角色。
+        SysUser user = userMapper.selectById(userId);
+        if (user == null || user.getStatus() == null || user.getStatus() != 1) {
+            throw new BizException(40100, "账号已注销或已停用，请重新登录");
+        }
+        String role = user.getRole();
+        request.setAttribute(ATTR_USER_ID, userId);
+        request.setAttribute(ATTR_USERNAME, user.getUsername());
         request.setAttribute(ATTR_ROLE, role);
 
         RequireRole required = handlerMethod.getMethodAnnotation(RequireRole.class);

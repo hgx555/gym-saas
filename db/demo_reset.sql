@@ -13,6 +13,7 @@ USE gym;
 SET FOREIGN_KEY_CHECKS = 0;
 
 TRUNCATE TABLE checkin_record;
+TRUNCATE TABLE course_purchase;
 TRUNCATE TABLE course_credit_ledger;
 TRUNCATE TABLE booking;
 TRUNCATE TABLE coach_slot;

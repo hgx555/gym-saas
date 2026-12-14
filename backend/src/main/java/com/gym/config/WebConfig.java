@@ -37,6 +37,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/api/health",
                         "/api/system/db-check",
                         "/api/auth/login",
+                        "/api/auth/register",
                         "/api/files/**",
                         "/error",
                         "/v3/api-docs/**",

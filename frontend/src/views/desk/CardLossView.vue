@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="挂失与补卡"
-      description="挂失后原卡置 LOST 停止使用；补卡按原卡类型签发新卡号，继承余额/次数/折扣/到期日，原卡置 REPLACED。"
+      description="挂失后原卡停止使用；补卡按原卡类型签发新卡号，继承余额、次数、折扣和到期日，原卡作废。"
     />
 
     <el-row :gutter="16">
@@ -76,8 +76,8 @@ async function loss() {
   await ElMessageBox.confirm(`确认对卡 ${cardNo.value} 办理挂失？挂失后原卡不能使用。`, '挂失', { type: 'warning' })
   busy.value = true
   try {
-    const card = await reportLoss(cardNo.value, reason.value)
-    ElMessage.success(`已挂失，卡状态 ${card.status}`)
+    await reportLoss(cardNo.value, reason.value)
+    ElMessage.success('已挂失，该卡已停止使用')
     await load()
   } finally {
     busy.value = false

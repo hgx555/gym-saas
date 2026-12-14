@@ -2,6 +2,7 @@ package com.gym.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.gym.common.BizException;
+import com.gym.config.TimeService;
 import com.gym.entity.CourseCreditLedger;
 import com.gym.mapper.CourseCreditLedgerMapper;
 import java.util.List;
@@ -12,9 +13,11 @@ import org.springframework.stereotype.Service;
 public class CreditService {
 
     private final CourseCreditLedgerMapper ledgerMapper;
+    private final TimeService timeService;
 
-    public CreditService(CourseCreditLedgerMapper ledgerMapper) {
+    public CreditService(CourseCreditLedgerMapper ledgerMapper, TimeService timeService) {
         this.ledgerMapper = ledgerMapper;
+        this.timeService = timeService;
     }
 
     public int balance(Long memberId) {
@@ -36,6 +39,8 @@ public class CreditService {
         ledger.setBalanceAfter(after);
         ledger.setReason(reason);
         ledger.setRemark(remark);
+        // 业务时间统一走模拟时钟；否则按天统计课时消耗会落到真实日期
+        ledger.setCreatedAt(timeService.now());
         ledgerMapper.insert(ledger);
         return after;
     }

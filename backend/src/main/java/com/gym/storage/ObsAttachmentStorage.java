@@ -44,6 +44,15 @@ public class ObsAttachmentStorage implements AttachmentStorage {
     }
 
     @Override
+    public void delete(String objectKey) {
+        try {
+            client.deleteObject(bucket, objectKey);
+        } catch (RuntimeException e) {
+            throw new com.gym.common.BizException(50000, "删除 OBS 附件失败：" + e.getMessage());
+        }
+    }
+
+    @Override
     public String signedUrl(String objectKey, int seconds) {
         return client.createSignedUrl(HttpMethodEnum.GET, bucket, objectKey, null, seconds, null, null);
     }

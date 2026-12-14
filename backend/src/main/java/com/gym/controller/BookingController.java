@@ -62,14 +62,13 @@ public class BookingController {
         return R.ok(result);
     }
 
-    @Operation(summary = "确认上课（教练只能确认自己的课）")
+    @Operation(summary = "确认上课（旧单人入口；多人班次请使用整班确认）")
     @PostMapping("/{id}/complete")
-    @RequireRole({"COACH", "MANAGER"})
+    @RequireRole({"COACH"})
     public R<Booking> complete(@PathVariable Long id, HttpServletRequest request) {
-        // 教练角色传入自己的 coachId 做归属校验；店长传 null 表示不受限
-        Long actorCoachId = "COACH".equals(currentUser.role(request))
-                ? currentUser.requireCoachId(request) : null;
-        return R.ok(bookingService.complete(id, actorCoachId));
+        Long actorCoachId = currentUser.requireCoachId(request);
+        Long operatorId = (Long) request.getAttribute(com.gym.interceptor.AuthInterceptor.ATTR_USER_ID);
+        return R.ok(bookingService.complete(id, actorCoachId, operatorId));
     }
 
     @Operation(summary = "预约列表（会员看本人，教练看本人，店长看全部）")

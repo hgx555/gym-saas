@@ -37,6 +37,7 @@ public class BookingService {
     private final com.gym.mapper.FreezeRequestMapper freezeMapper;
     private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
     private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
+    private final MemberService memberService;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
 
@@ -45,7 +46,8 @@ public class BookingService {
                           TimeService timeService, CommissionService commissionService,
                           com.gym.mapper.FreezeRequestMapper freezeMapper,
                           com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
-                          com.gym.mapper.StoreClosureMapper storeClosureMapper) {
+                          com.gym.mapper.StoreClosureMapper storeClosureMapper,
+                          MemberService memberService) {
         this.bookingMapper = bookingMapper;
         this.slotMapper = slotMapper;
         this.creditService = creditService;
@@ -55,10 +57,12 @@ public class BookingService {
         this.freezeMapper = freezeMapper;
         this.coachLeaveMapper = coachLeaveMapper;
         this.storeClosureMapper = storeClosureMapper;
+        this.memberService = memberService;
     }
 
     @Transactional
     public Booking book(Long memberId, Long slotId) {
+        memberService.requireActive(memberId);
         // REQ-F-020/023：冻结期间禁止预约（冻结只顺延到期日、不改卡状态，按区间判断）
         java.time.LocalDate today = timeService.today();
         Long frozen = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
@@ -198,28 +202,60 @@ public class BookingService {
         return result;
     }
 
+    /**
+     * 兼容旧的单人确认入口。
+     *
+     * 新规则按班次结算；如果同一班次还有其它 BOOKED 学员，必须走
+     * POST /api/attendance/slots/{slotId}/settle，避免漏确认或重复计提成。
+     */
     @Transactional
-    public Booking complete(Long bookingId, Long actorCoachId) {
+    public Booking complete(Long bookingId, Long actorCoachId, Long operatorId) {
         Booking booking = bookingMapper.selectById(bookingId);
         if (booking == null) {
             throw new BizException(40400, "预约不存在");
         }
-        // 归属校验：教练只能确认自己的课（店长不受限，actorCoachId 为 null）
-        if (actorCoachId != null && !actorCoachId.equals(booking.getCoachId())) {
+        if (actorCoachId == null || !actorCoachId.equals(booking.getCoachId())) {
             throw new BizException(40300, "只能确认自己的课程");
+        }
+        CoachSlot slot = slotMapper.selectById(booking.getSlotId());
+        if (slot == null) {
+            throw new BizException(40400, "课程时段不存在");
+        }
+        if (!"PENDING".equals(slot.getAttendanceStatus())
+                && !"PENDING_REVIEW".equals(slot.getAttendanceStatus())) {
+            throw new BizException(40900, "该课程已结算或已取消，不能重复确认");
+        }
+        Long bookedCount = bookingMapper.selectCount(new QueryWrapper<Booking>()
+                .eq("slot_id", booking.getSlotId()).eq("status", "BOOKED"));
+        if (bookedCount != null && bookedCount > 1) {
+            throw new BizException(40900, "该班次有多名学员，请使用整班上课确认");
+        }
+
+        LocalDateTime now = timeService.now();
+        int slotRows = slotMapper.update(null, new UpdateWrapper<CoachSlot>()
+                .eq("id", slot.getId())
+                .in("attendance_status", "PENDING", "PENDING_REVIEW")
+                .set("attendance_status", "SETTLED")
+                .set("attendance_settled_at", now)
+                .set("attendance_settled_by", operatorId)
+                .set("status", "CLOSED"));
+        if (slotRows == 0) {
+            throw new BizException(40900, "该课程已被处理，请刷新后重试");
         }
         int rows = bookingMapper.update(null, new UpdateWrapper<Booking>()
                 .eq("id", bookingId)
                 .eq("status", "BOOKED")
-                .set("status", "COMPLETED"));
+                .set("status", "COMPLETED")
+                .set("refunded", 0)
+                .set("settled_at", now));
         if (rows == 0) {
             throw new BizException(40900, "该预约当前状态不可确认上课");
         }
         Booking completed = bookingMapper.selectById(bookingId);
 
-        // 上课提成：云端计算，失败只告警，不阻塞上课确认
+        // 上课提成按班次记一次；云端失败只告警，不阻塞确认。
         try {
-            commissionService.recordTeaching(completed);
+            commissionService.recordTeachingSession(slot, completed);
         } catch (RuntimeException e) {
             log.warn("上课提成计算失败 bookingId={}：{}", bookingId, e.getMessage());
         }
@@ -236,31 +272,6 @@ public class BookingService {
         }
         qw.orderByDesc("id").last("limit 50");
         return bookingMapper.selectList(qw);
-    }
-
-    /**
-     * 开课后仍未确认的预约置 NO_SHOW（REQ-F-016）。
-     *
-     * 每 10 分钟扫一次，避免把写库塞进 GET /bookings（读接口不应该有副作用）。
-     * 条件更新带 status='BOOKED'，并发重复执行也只会成功一次。
-     */
-    @org.springframework.scheduling.annotation.Scheduled(cron = "0 */10 * * * ?")
-    public void settleNoShow() {
-        java.time.LocalDateTime now = timeService.now();
-        List<Booking> stale = bookingMapper.selectList(new QueryWrapper<Booking>()
-                .eq("status", "BOOKED")
-                .lt("class_start_at", now)
-                .last("limit 200"));
-        int changed = 0;
-        for (Booking b : stale) {
-            int rows = bookingMapper.update(null,
-                    new com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper<Booking>()
-                            .eq("id", b.getId()).eq("status", "BOOKED").set("status", "NO_SHOW"));
-            changed += rows;
-        }
-        if (changed > 0) {
-            log.info("爽约结算：{} 条预约置为 NO_SHOW", changed);
-        }
     }
 
     private String nextBookingNo() {

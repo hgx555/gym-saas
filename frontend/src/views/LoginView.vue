@@ -12,8 +12,8 @@
         type="info"
         :closable="false"
         show-icon
-        title="当前为前端 Mock 模式"
-        description="四个演示账号密码均为 123456；切换 VITE_USE_MOCK=false 后连接真实后端。"
+        title="当前为前端模拟数据模式"
+        description="四个演示账号密码均为 123456；连接真实后端后请使用真实账号登录。"
       />
 
       <el-form
@@ -80,7 +80,48 @@
           </el-button>
         </div>
       </div>
+
+      <div class="register-entry">
+        <span>还没有会员账号？</span>
+        <el-button link type="primary" @click="registerDialog = true">注册会员</el-button>
+        <span class="register-hint">教练账号由店长创建</span>
+      </div>
     </el-card>
+
+    <el-dialog v-model="registerDialog" title="会员注册" width="460px" :close-on-click-modal="false">
+      <el-form
+        ref="registerFormRef"
+        :model="registerForm"
+        :rules="registerRules"
+        label-position="top"
+      >
+        <el-form-item label="用户名" prop="username">
+          <el-input v-model="registerForm.username" placeholder="登录用户名，不能重复" />
+        </el-form-item>
+        <el-form-item label="姓名" prop="realName">
+          <el-input v-model="registerForm.realName" placeholder="真实姓名" />
+        </el-form-item>
+        <el-form-item label="手机号" prop="phone">
+          <el-input v-model="registerForm.phone" placeholder="手机号（可选）" />
+        </el-form-item>
+        <el-form-item label="性别">
+          <el-select v-model="registerForm.gender" clearable placeholder="可选" class="full-width">
+            <el-option label="男" value="男" />
+            <el-option label="女" value="女" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="密码" prop="password">
+          <el-input v-model="registerForm.password" type="password" show-password placeholder="6~32 位" />
+        </el-form-item>
+        <el-form-item label="确认密码" prop="confirmPassword">
+          <el-input v-model="registerForm.confirmPassword" type="password" show-password placeholder="再次输入密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="registerDialog = false">取消</el-button>
+        <el-button type="primary" :loading="registering" @click="submitRegister">注册并登录</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -109,6 +150,40 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
+const registerDialog = ref(false)
+const registerFormRef = ref(null)
+const registering = ref(false)
+const registerForm = reactive({
+  username: '',
+  realName: '',
+  phone: '',
+  gender: '',
+  password: '',
+  confirmPassword: ''
+})
+
+const registerRules = {
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { max: 50, message: '用户名不能超过 50 个字符', trigger: 'blur' }
+  ],
+  realName: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 6, max: 32, message: '密码长度需在 6~32 位之间', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== registerForm.password) callback(new Error('两次输入的密码不一致'))
+        else callback()
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
 /**
  * 演示账号与后端 DataInitializer 对应：
  * manager / reception / coach / member，密码都是 123456。
@@ -124,6 +199,33 @@ function fillAccount(account) {
   form.username = account.username
   form.password = account.password
   errorMessage.value = ''
+}
+
+async function submitRegister() {
+  if (!registerFormRef.value) return
+  try {
+    await registerFormRef.value.validate()
+  } catch (e) {
+    return
+  }
+
+  registering.value = true
+  try {
+    await userStore.register({
+      username: registerForm.username.trim(),
+      password: registerForm.password,
+      realName: registerForm.realName.trim(),
+      phone: registerForm.phone || null,
+      gender: registerForm.gender || null
+    })
+    registerDialog.value = false
+    ElMessage.success(`注册成功，欢迎 ${userStore.displayName}`)
+    router.replace(userStore.homePath)
+  } catch (e) {
+    // 后端会返回“用户名已存在”等业务提示
+  } finally {
+    registering.value = false
+  }
 }
 
 async function submit() {
@@ -206,5 +308,22 @@ async function submit() {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.register-entry {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #dcdfe6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+.register-hint {
+  margin-left: 8px;
+  color: #c0c4cc;
+}
+.full-width {
+  width: 100%;
 }
 </style>

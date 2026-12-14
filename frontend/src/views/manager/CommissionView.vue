@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="提成与工资预览"
-      description="金额只来自华为云 fn-commission 返回结果，页面只读、不可编辑；每笔提成保留云端 traceId 作为来源凭证。"
+      description="金额只来自华为云函数计算结果，页面只读、不可编辑；每笔提成保留云端计算流水号作为来源凭证。"
     >
       <template #actions>
         <el-tag type="success">只读 · 云端计算</el-tag>
@@ -58,7 +58,7 @@
             <el-descriptions-item label="月份">
               {{ preview.period || '—' }}
             </el-descriptions-item>
-            <el-descriptions-item label="云端 traceId">
+            <el-descriptions-item label="云端计算流水号">
               <el-tag v-if="preview.cloudTraceId" size="small" type="success">
                 {{ preview.cloudTraceId }}
               </el-tag>
@@ -102,7 +102,7 @@
                 <b>¥{{ formatMoney(row.amount) }}</b>
               </template>
             </el-table-column>
-            <el-table-column prop="cloudTraceId" label="云端 traceId" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="cloudTraceId" label="云端计算流水号" min-width="180" show-overflow-tooltip />
           </el-table>
 
           <div class="total-row">

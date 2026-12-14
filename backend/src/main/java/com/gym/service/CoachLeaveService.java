@@ -67,8 +67,12 @@ public class CoachLeaveService {
 
     /** 教练提交请假申请（店长也可代提）。 */
     public CoachLeave apply(Long coachId, String startDate, String endDate, String reason) {
-        if (coachMapper.selectById(coachId) == null) {
+        Coach coach = coachMapper.selectById(coachId);
+        if (coach == null) {
             throw new BizException(40400, "教练不存在");
+        }
+        if (coach.getCancelledAt() != null) {
+            throw new BizException(40900, "该教练账号已注销");
         }
         LocalDate start;
         LocalDate end;
@@ -135,7 +139,7 @@ public class CoachLeaveService {
     public Map<String, Object> approve(Long leaveId, Long operatorId) {
         CoachLeave leave = require(leaveId);
         if (!"PENDING".equals(leave.getStatus())) {
-            throw new BizException(40900, "该申请当前状态不可审批（" + leave.getStatus() + "）");
+            throw new BizException(40900, "该申请当前状态不可审批");
         }
 
         leaveMapper.update(null, new UpdateWrapper<CoachLeave>()
@@ -170,6 +174,8 @@ public class CoachLeaveService {
                         .eq("id", booking.getId())
                         .eq("status", "BOOKED")
                         .set("status", "CANCELLED")
+                        .set("refunded", 1)
+                        .set("settled_at", now)
                         .set("cancelled_at", now)
                         .set("cancel_note", "教练请假，系统自动取消"));
                 if (rows == 0) {
@@ -216,7 +222,7 @@ public class CoachLeaveService {
     public CoachLeave reject(Long leaveId, String reason, Long operatorId) {
         CoachLeave leave = require(leaveId);
         if (!"PENDING".equals(leave.getStatus())) {
-            throw new BizException(40900, "该申请当前状态不可审批（" + leave.getStatus() + "）");
+            throw new BizException(40900, "该申请当前状态不可审批");
         }
         leaveMapper.update(null, new UpdateWrapper<CoachLeave>()
                 .eq("id", leaveId)

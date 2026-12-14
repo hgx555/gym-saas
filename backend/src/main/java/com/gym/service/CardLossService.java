@@ -33,24 +33,28 @@ public class CardLossService {
     private final com.gym.mapper.CardRefundMapper refundMapper;
     private final AuditService auditService;
     private final TimeService timeService;
+    private final FreezeGuardService freezeGuard;
 
     public CardLossService(MemberCardMapper cardMapper, CardReplacementMapper replacementMapper,
                            com.gym.mapper.FreezeRequestMapper freezeMapper,
                            com.gym.mapper.CardRefundMapper refundMapper,
-                           AuditService auditService, TimeService timeService) {
+                           AuditService auditService, TimeService timeService,
+                           FreezeGuardService freezeGuard) {
         this.cardMapper = cardMapper;
         this.replacementMapper = replacementMapper;
         this.freezeMapper = freezeMapper;
         this.refundMapper = refundMapper;
         this.auditService = auditService;
         this.timeService = timeService;
+        this.freezeGuard = freezeGuard;
     }
 
     public MemberCard reportLoss(String cardNo, String reason, Long operatorId) {
         MemberCard card = require(cardNo);
         if (!"ACTIVE".equals(card.getStatus())) {
-            throw new BizException(40900, "卡状态为 " + card.getStatus() + "，不能挂失");
+            throw new BizException(40900, "该卡当前状态不能挂失");
         }
+        freezeGuard.ensureNotFrozen(card.getMemberId(), "挂失");
         cardMapper.update(null, new UpdateWrapper<MemberCard>()
                 .eq("id", card.getId()).eq("status", "ACTIVE")
                 .set("status", "LOST").setSql("version = version + 1"));
@@ -63,8 +67,9 @@ public class CardLossService {
     public MemberCard replace(String oldCardNo, String reason, Long operatorId) {
         MemberCard old = require(oldCardNo);
         if (!"LOST".equals(old.getStatus())) {
-            throw new BizException(40900, "只有挂失状态（LOST）的卡才能补卡，当前：" + old.getStatus());
+            throw new BizException(40900, "只有已挂失的卡才能补卡");
         }
+        freezeGuard.ensureNotFrozen(old.getMemberId(), "补卡");
 
         MemberCard fresh = new MemberCard();
         fresh.setCardNo(nextCardNo());
@@ -79,6 +84,9 @@ public class CardLossService {
         fresh.setBalance(old.getBalance() == null ? BigDecimal.ZERO : old.getBalance());
         fresh.setDiscountRate(old.getDiscountRate());
         fresh.setSinglePrice(old.getSinglePrice());
+        // 补卡不是一次新的售卡：sale_amount 留空，营业记录/看板不会重复计营业额
+        fresh.setSaleAmount(null);
+        fresh.setCreatedAt(timeService.now());
         fresh.setVersion(0);
         fresh.setDeleted(0);
         cardMapper.insert(fresh);

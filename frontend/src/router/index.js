@@ -59,6 +59,18 @@ const routes = [
         meta: { title: '挂失补卡', roles: ['RECEPTION', 'MANAGER'] }
       },
       {
+        path: 'sales',
+        name: 'sales-records',
+        component: () => import('../views/SalesRecordsView.vue'),
+        meta: { title: '营业记录', roles: ['RECEPTION', 'MANAGER'] }
+      },
+      {
+        path: 'attendance',
+        name: 'attendance-records',
+        component: () => import('../views/AttendanceRecordsView.vue'),
+        meta: { title: '上课记录', roles: ['MEMBER', 'COACH', 'RECEPTION', 'MANAGER'] }
+      },
+      {
         path: 'manager/refund-audit',
         name: 'manager-refund-audit',
         component: () => import('../views/manager/RefundAuditView.vue'),
@@ -135,6 +147,12 @@ const routes = [
         name: 'assessments',
         component: () => import('../views/AssessmentView.vue'),
         meta: { title: '体测档案', roles: ['MEMBER', 'COACH', 'RECEPTION'] }
+      },
+      {
+        path: 'manager/coaches',
+        name: 'manager-coaches',
+        component: () => import('../views/manager/CoachManageView.vue'),
+        meta: { title: '教练管理', roles: ['MANAGER'] }
       },
       {
         path: 'manager/dashboard',

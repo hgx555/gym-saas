@@ -55,9 +55,6 @@
           >
             <template #default>
               <div class="result-message">{{ result.message }}</div>
-              <div v-if="!result.allowed && result.reasonCode" class="result-code">
-                原因码：{{ result.reasonCode }}
-              </div>
               <el-tag v-if="result.duplicated" type="warning" size="small" class="dup-tag">
                 重复提交，已返回首次结果
               </el-tag>
@@ -235,11 +232,6 @@ onMounted(() => {
 .result-message {
   margin-top: 4px;
   line-height: 1.6;
-}
-.result-code {
-  margin-top: 4px;
-  font-size: 12px;
-  opacity: 0.8;
 }
 .dup-tag {
   margin-top: 8px;

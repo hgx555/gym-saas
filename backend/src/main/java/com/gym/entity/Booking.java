@@ -22,7 +22,7 @@ public class Booking {
 
     private Long slotId;
 
-    /** BOOKED / CANCELLED / COMPLETED / NO_SHOW */
+    /** BOOKED / CANCELLED / COMPLETED / NO_SHOW / COACH_CANCELLED / FORCE_CANCELLED */
     private String status;
 
     /** 开课时间，2 小时取消规则的基准 */
@@ -35,6 +35,14 @@ public class Booking {
     private LocalDateTime cancelledAt;
 
     private String cancelNote;
+
+    /** 本次异常取消是否已退课时 */
+    private Integer refunded;
+
+    /** 班次结算时该学员状态的确认时间 */
+    private LocalDateTime settledAt;
+
+    private String settleNote;
 
     private LocalDateTime createdAt;
 

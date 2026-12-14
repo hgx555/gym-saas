@@ -27,8 +27,8 @@
           <el-form label-position="top">
             <el-form-item label="模式">
               <el-radio-group v-model="mode">
-                <el-radio value="REAL">真实时间（REAL）</el-radio>
-                <el-radio value="MOCK">模拟时间（MOCK）</el-radio>
+                <el-radio value="REAL">真实时间</el-radio>
+                <el-radio value="MOCK">模拟时间</el-radio>
               </el-radio-group>
             </el-form-item>
 
@@ -74,6 +74,7 @@ import PageHeader from '../../components/PageHeader.vue'
 import { getClock, setClock } from '../../api/system'
 import { fmtClock, startSecondTicker } from '../../utils/clock'
 import { emitClockChanged } from '../../utils/events'
+import { clockModeLabel } from '../../utils/format'
 
 const clock = ref({ mode: 'MOCK', currentTime: '' })
 const mode = ref('MOCK')
@@ -136,7 +137,7 @@ async function save() {
     clock.value = data
     // 通知顶栏/其它页面立即刷新，不用等 30 秒轮询或重新登录
     emitClockChanged(data)
-    ElMessage.success(`已切换为 ${data.mode}，当前时间 ${data.currentTime}`)
+    ElMessage.success(`已切换为${clockModeLabel(data.mode)}，当前时间 ${data.currentTime}`)
   } finally {
     saving.value = false
   }
