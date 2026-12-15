@@ -24,6 +24,11 @@
               <el-input-number v-model="form.seniorCoefficient" :min="0.1" :max="5" :step="0.1" :precision="1" />
             </el-form-item>
 
+            <el-form-item label="储值卡折扣（CARD.VALUE_DISCOUNT）">
+              <el-input-number v-model="form.valueDiscount" :min="0.01" :max="1" :step="0.01" :precision="2" />
+              <span class="hint">仅影响之后新办的储值卡；已办卡按办卡时的快照不变</span>
+            </el-form-item>
+
             <el-form-item label="体测心率上限（hr_limit）">
               <el-input-number v-model="form.hrLimit" :min="30" :max="220" :step="1" />
               <span class="hint">超过该值生成建议；默认 100</span>
@@ -49,8 +54,8 @@
             type="warning"
             :closable="false"
             show-icon
-            title="储值卡折扣不在本页"
-            description="折扣在办卡时从 card_type 快照进 member_card，修改卡种参数不影响老卡。演示卡 MK0001 的折扣固定为 0.80。"
+            title="折扣只影响新办卡"
+            description="储值卡折扣在办卡时快照进会员卡；修改只影响之后新办的卡，已办卡（如 MK0001）折扣不变。"
           />
           <el-alert
             class="tip"
@@ -65,8 +70,8 @@
             type="info"
             :closable="false"
             show-icon
-            title="演示提示"
-            description="当前保存只改前端内存；刷新页面会恢复 seed 默认值。"
+            title="保存即生效"
+            description="保存会写入 sys_config 并记录审计日志；修改只影响之后的业务。"
           />
         </el-card>
       </el-col>
@@ -87,6 +92,7 @@ const form = reactive({
   saleRate: 0.05,
   juniorCoefficient: 1.0,
   seniorCoefficient: 1.2,
+  valueDiscount: 0.8,
   hrLimit: 100,
   freezeMaxTimes: 3,
   cancelFreeHours: 2
@@ -105,6 +111,7 @@ async function load() {
     form.saleRate = Number(findValue(items, 'COMMISSION.SALES_RATE', 0.05))
     form.juniorCoefficient = Number(findValue(items, 'COMMISSION.COEF.JUNIOR', 1.0))
     form.seniorCoefficient = Number(findValue(items, 'COMMISSION.COEF.SENIOR', 1.2))
+    form.valueDiscount = Number(findValue(items, 'CARD.VALUE_DISCOUNT', 0.8))
     form.hrLimit = Number(findValue(items, 'BODYTEST.HEART_RATE_UPPER', 100))
     form.freezeMaxTimes = Number(findValue(items, 'FREEZE.MAX_TIMES_PER_YEAR', 3))
     form.cancelFreeHours = Number(findValue(items, 'BOOKING.CANCEL_FREE_HOURS', 2))
@@ -130,6 +137,7 @@ async function save() {
       { key: 'COMMISSION.SALES_RATE', value: String(form.saleRate) },
       { key: 'COMMISSION.COEF.JUNIOR', value: String(form.juniorCoefficient) },
       { key: 'COMMISSION.COEF.SENIOR', value: String(form.seniorCoefficient) },
+      { key: 'CARD.VALUE_DISCOUNT', value: String(form.valueDiscount) },
       { key: 'BODYTEST.HEART_RATE_UPPER', value: String(form.hrLimit) },
       { key: 'FREEZE.MAX_TIMES_PER_YEAR', value: String(form.freezeMaxTimes) },
       { key: 'BOOKING.CANCEL_FREE_HOURS', value: String(form.cancelFreeHours) }

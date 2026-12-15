@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
  * 营业额口径（按任务书完成后的扩展要求）：
  *   总营业额 = 售卡营业额 + 课时营业额 + 充值营业额
  *
- * 售卡按 member_card.sale_amount（办卡时快照，老数据回退 card_type.price）；
+ * 售卡按 member_card.sale_amount（办卡时快照；迁移前的老卡 sale_amount 为空，不计入营业额）；
  * 课时按 course_purchase.amount；充值按 balance_ledger 中 RECHARGE 的正数流水。
  * 查询范围为闭区间 [from, to]，精确到天；不扣减退卡/退款。
  */

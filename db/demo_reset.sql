@@ -1,11 +1,13 @@
 -- ============================================================
--- 演示前"一键重置"：清空业务数据，然后重新执行 seed.sql
+-- 演示前"一键重置"：清空业务数据与演示账号/教练，然后重新执行 seed.sql
 --
 --   mysql -uroot -p gym < db/demo_reset.sql
 --   mysql -uroot -p gym < db/seed.sql
 --
--- 保留：store / card_type / coach / sys_config / sys_user
--- 清空：所有"跑出来的"业务数据
+-- 保留：store / card_type / sys_config
+-- 清空：所有"跑出来的"业务数据 + sys_user + coach
+--   （演示账号/教练由 seed.sql 用固定 BCrypt 哈希显式重建，
+--     这样账号注销后"重置即恢复"，而平时注销就是注销、重启不复活）
 -- ============================================================
 
 USE gym;
@@ -35,6 +37,9 @@ TRUNCATE TABLE coach_notice;
 TRUNCATE TABLE coach_leave;
 TRUNCATE TABLE member_notice;
 TRUNCATE TABLE member;
+-- 演示账号与教练也清掉：由 seed.sql 显式重建（含已注销的演示账号）
+TRUNCATE TABLE sys_user;
+TRUNCATE TABLE coach;
 
 SET FOREIGN_KEY_CHECKS = 1;
 

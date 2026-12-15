@@ -2,7 +2,10 @@ package com.gym.storage;
 
 import com.obs.services.ObsClient;
 import com.obs.services.model.HttpMethodEnum;
+import com.obs.services.model.ObsObject;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -41,6 +44,19 @@ public class ObsAttachmentStorage implements AttachmentStorage {
     @Override
     public byte[] read(String objectKey) {
         throw new com.gym.common.BizException(40000, "OBS 模式下请使用临时签名链接访问附件");
+    }
+
+    @Override
+    public byte[] readObject(String objectKey) {
+        // 后端内部读取 FunctionGraph 定时结果对象，不对外提供下载链接。
+        try {
+            ObsObject object = client.getObject(bucket, objectKey);
+            try (InputStream in = object.getObjectContent()) {
+                return in.readAllBytes();
+            }
+        } catch (RuntimeException | IOException e) {
+            throw new com.gym.common.BizException(50000, "读取 OBS 对象失败：" + e.getMessage());
+        }
     }
 
     @Override

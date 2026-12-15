@@ -32,13 +32,15 @@ public class CardService {
     private final AuditService auditService;
     private final FreezeRequestMapper freezeMapper;
     private final FreezeGuardService freezeGuard;
+    private final SysConfigService configService;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CardService.class);
 
     public CardService(MemberCardMapper cardMapper, CardTypeMapper cardTypeMapper,
                        MemberMapper memberMapper, TimeService timeService,
                        CommissionService commissionService, AuditService auditService,
-                       FreezeRequestMapper freezeMapper, FreezeGuardService freezeGuard) {
+                       FreezeRequestMapper freezeMapper, FreezeGuardService freezeGuard,
+                       SysConfigService configService) {
         this.cardMapper = cardMapper;
         this.cardTypeMapper = cardTypeMapper;
         this.memberMapper = memberMapper;
@@ -47,6 +49,7 @@ public class CardService {
         this.auditService = auditService;
         this.freezeMapper = freezeMapper;
         this.freezeGuard = freezeGuard;
+        this.configService = configService;
     }
 
     @Transactional
@@ -92,8 +95,13 @@ public class CardService {
         if (CardPolicy.CATEGORY_VALUE.equals(type.getCategory())) {
             card.setBalance(type.getPrice());
         }
-        // 快照：之后改卡类型不影响这张卡
-        card.setDiscountRate(type.getDiscountRate());
+        // 快照：之后改卡类型/折扣配置不影响这张卡。
+        // 储值卡折扣由店长在参数配置页维护（CARD.VALUE_DISCOUNT，默认 0.80）；
+        // 缺省或非法时沿用卡种上的 discount_rate，保证老库（无该键）行为不变。
+        BigDecimal discountRate = CardPolicy.CATEGORY_VALUE.equals(type.getCategory())
+                ? effectiveValueDiscount(type)
+                : type.getDiscountRate();
+        card.setDiscountRate(discountRate == null ? BigDecimal.ONE : discountRate);
         card.setSinglePrice(type.getSinglePrice());
         // 成交金额快照：营业记录/看板按办卡时的价格统计，后续改卡种价格不影响历史营业额
         card.setSaleAmount(type.getPrice() == null
@@ -158,8 +166,27 @@ public class CardService {
     }
 
     public List<CardType> types() {
-        return cardTypeMapper.selectList(new QueryWrapper<CardType>()
+        List<CardType> list = cardTypeMapper.selectList(new QueryWrapper<CardType>()
                 .eq("status", 1).orderByAsc("id"));
+        // 办卡页展示的折扣要与实际办卡时一致：储值卡取店长当前配置，而不是 card_type 里的初始值
+        for (CardType type : list) {
+            if (CardPolicy.CATEGORY_VALUE.equals(type.getCategory())) {
+                type.setDiscountRate(effectiveValueDiscount(type));
+            }
+        }
+        return list;
+    }
+
+    /** 储值卡生效折扣：优先取店长配置 CARD.VALUE_DISCOUNT，缺省/非法时回退卡种配置。 */
+    private BigDecimal effectiveValueDiscount(CardType type) {
+        BigDecimal fallback = type.getDiscountRate() == null ? BigDecimal.ONE : type.getDiscountRate();
+        BigDecimal configured = configService.getDecimal("CARD.VALUE_DISCOUNT", fallback);
+        if (configured != null && configured.compareTo(BigDecimal.ZERO) > 0
+                && configured.compareTo(BigDecimal.ONE) <= 0) {
+            return configured;
+        }
+        log.warn("CARD.VALUE_DISCOUNT={} 无效（需 0<折扣<=1），沿用卡种折扣 {}", configured, fallback);
+        return fallback;
     }
 
     private String nextCardNo() {

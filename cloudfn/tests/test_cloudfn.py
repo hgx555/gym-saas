@@ -9,18 +9,14 @@
   · 上课提成 100.00 × 1.2 × 3 = 360.00
   · 两者合计                = 410.00
   · 到期前第 15 日 / 第 7 日各一条提醒；连续 30 日未入场一条
-  · 同一快照重复触发不新增（existingKeys 幂等）
+  · 同一批会员数据重复触发不新增（existingKeys 幂等）
 """
 
 import importlib.util
-import io
-import json
 import os
 import unittest
-from unittest import mock
 from datetime import date
 from decimal import Decimal
-
 
 def _load(name, rel_path):
     path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), rel_path)
@@ -29,10 +25,8 @@ def _load(name, rel_path):
     spec.loader.exec_module(module)
     return module
 
-
 commission = _load("fn_commission", os.path.join("fn_commission", "index.py"))
 reminder = _load("fn_reminder_daily", os.path.join("fn_reminder_daily", "index.py"))
-
 
 class TestCommissionFn(unittest.TestCase):
     """V3-1 / V3-2 / V3-3：提成算式。"""
@@ -101,7 +95,6 @@ class TestCommissionFn(unittest.TestCase):
         self.assertEqual(r["traceId"], "abc123")
         self.assertEqual(r["source"], "HUAWEI_FUNCTIONGRAPH")
 
-
 class TestReminderFn(unittest.TestCase):
     """V11-2 / V11-3：提醒规则与幂等。"""
 
@@ -155,76 +148,6 @@ class TestReminderFn(unittest.TestCase):
     def test_member_without_number_is_skipped(self):
         out = reminder.build_reminders([{"expireDate": "2026-12-16"}], self.TODAY)
         self.assertEqual(out, [])
-
-
-# ---------------- 定时触发（ADR-08：OBS 快照） ----------------
-
-    def test_timer_without_snapshot_gives_warning(self):
-        """定时触发且读不到快照时，必须明确告警，而不是静默返回 created=0"""
-        out = reminder.handler({}, None)
-        self.assertEqual(out["dataSource"], "NONE")
-        self.assertEqual(out["scannedMembers"], 0)
-        self.assertIn("warning", out)
-        self.assertIn("snapshots/latest.json", out["warning"])
-
-    def test_timer_reads_snapshot_from_obs(self):
-        """定时触发能从 OBS 读到后端写的快照，并按快照生成提醒"""
-        snapshot = {
-            "today": "2026-12-01",
-            "members": [
-                {"memberNo": "M0002", "expireDate": "2026-12-16", "lastCheckinDate": "2026-11-30"},
-            ],
-        }
-        fake = _FakeObs(snapshot)
-        with mock.patch.object(reminder, "_obs_client", return_value=fake), \
-                mock.patch.dict(os.environ, {"OBS_BUCKET": "gym-test"}):
-            out = reminder.handler({}, None)
-        self.assertEqual(out["dataSource"], "OBS_SNAPSHOT")
-        self.assertEqual(out["today"], "2026-12-01")
-        self.assertEqual(out["scannedMembers"], 1)
-        self.assertEqual(out["created"], 1)
-        self.assertEqual(out["keys"], ["reminders/2026-12-01/M0002/EXPIRY_15.json"])
-
-    def test_event_members_take_precedence_over_snapshot(self):
-        """手动触发时用 event 里的 members，不去读快照"""
-        fake = _FakeObs({"today": "2020-01-01", "members": []})
-        with mock.patch.object(reminder, "_obs_client", return_value=fake), \
-                mock.patch.dict(os.environ, {"OBS_BUCKET": "gym-test"}):
-            out = reminder.handler({
-                "today": "2026-12-01",
-                "members": [{"memberNo": "M0001", "expireDate": "2026-12-08"}],
-            }, None)
-        self.assertEqual(out["dataSource"], "EVENT")
-        self.assertEqual(out["keys"], ["reminders/2026-12-01/M0001/EXPIRY_7.json"])
-
-    def test_snapshot_key_is_agreed_constant(self):
-        self.assertEqual(reminder.SNAPSHOT_KEY, "snapshots/latest.json")
-
-
-class _FakeObs:
-    """最小 OBS 假客户端：只实现 getObject / headObject / putObject。"""
-
-    def __init__(self, snapshot):
-        self._snapshot = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
-        self.put = []
-
-    def getObject(self, bucket, key):
-        assert key == reminder.SNAPSHOT_KEY, key
-        return _Resp(200, io.BytesIO(self._snapshot))
-
-    def headObject(self, bucket, key):
-        return _Resp(404, None)
-
-    def putObject(self, bucket, key, body, headers=None):
-        self.put.append(key)
-        return _Resp(200, None)
-
-
-class _Resp:
-    def __init__(self, status, body):
-        self.status = status
-        self.body = body
-
 
 if __name__ == "__main__":
 
