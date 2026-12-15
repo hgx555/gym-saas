@@ -102,9 +102,15 @@ public class FreezeService {
 
         int maxTimes = configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3);
         long used = countUsed(memberId, start.getYear());
-        if (used >= maxTimes) {
+        // 待审批的申请也要占名额：否则可先连提 4 笔不重叠的 PENDING，再全部批准，突破每年 3 次
+        long pending = countPending(memberId, start.getYear());
+        if (used + pending >= maxTimes) {
+            // 没有待审批时沿用原有文案（验收清单里有逐字断言）
+            String countText = pending == 0
+                    ? "今年已冻结 " + used + " 次"
+                    : "今年已申请或冻结 " + (used + pending) + " 次";
             throw reject(primary, memberId, start, end, days, operatorId, req.getReason(),
-                    "今年已冻结 " + used + " 次（每年最多 " + maxTimes + " 次），本次申请被拒绝");
+                    countText + "（每年最多 " + maxTimes + " 次），本次申请被拒绝");
         }
 
         long overlap = countOverlap(memberId, start, end);
@@ -127,7 +133,8 @@ public class FreezeService {
         result.setNewExpireDate(primary.getExpireDate() == null
                 ? null : primary.getExpireDate().plusDays(days));
         result.setAffectedCards(activeCards.size());
-        result.setUsedThisYear((int) used);
+        // 本次申请也占名额：pending 按"未到期且待审批"统计，提交后本年度已占用的次数要含本次
+        result.setUsedThisYear((int) (used + pending + 1));
         result.setMaxTimesPerYear(maxTimes);
         return result;
     }
@@ -144,6 +151,22 @@ public class FreezeService {
         List<MemberCard> cards = activeCards(record.getMemberId());
         if (cards.isEmpty()) {
             throw new BizException(40900, "当前会员没有有效会员卡，不能批准冻结");
+        }
+        // 审批时再校验一次年度次数：兼容修复前遗留的多笔 PENDING 申请（并发/旧数据）
+        int maxTimesAtApprove = configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3);
+        long usedAtApprove = countUsed(record.getMemberId(), record.getStartDate().getYear());
+        if (usedAtApprove >= maxTimesAtApprove) {
+            String reason = "今年已冻结 " + usedAtApprove + " 次（每年最多 " + maxTimesAtApprove + " 次），审批时校验未通过";
+            freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                    .eq("id", record.getId())
+                    .eq("status", "PENDING")
+                    .set("status", "REJECTED")
+                    .set("reject_reason", reason)
+                    .set("approved_by", operatorId)
+                    .set("approved_at", timeService.now()));
+            auditService.record(operatorId, "FREEZE_REJECT", "freeze_request", record.getId(),
+                    "reason=" + reason);
+            throw new BizException(40900, reason);
         }
 
         return transactionTemplate.execute(status -> {
@@ -176,7 +199,7 @@ public class FreezeService {
             result.setOldExpireDate(primaryOld);
             result.setNewExpireDate(primaryNew);
             result.setAffectedCards(cards.size());
-            result.setUsedThisYear((int) countUsed(record.getMemberId(), primaryOld.getYear()));
+            result.setUsedThisYear((int) countUsed(record.getMemberId(), record.getStartDate().getYear()));
             result.setMaxTimesPerYear(configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3));
             return result;
         });
@@ -257,7 +280,7 @@ public class FreezeService {
             result.setOldExpireDate(primaryOld);
             result.setNewExpireDate(primaryNew);
             result.setAffectedCards(cards.size());
-            result.setUsedThisYear((int) countUsed(record.getMemberId(), primaryOld.getYear()));
+            result.setUsedThisYear((int) countUsed(record.getMemberId(), record.getStartDate().getYear()));
             result.setMaxTimesPerYear(configService.getInt("FREEZE.MAX_TIMES_PER_YEAR", 3));
             return result;
         });
@@ -328,6 +351,16 @@ public class FreezeService {
         Long count = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
                 .eq("member_id", memberId)
                 .in("status", "APPROVED", "UNFROZEN")
+                .apply("YEAR(start_date) = {0}", year));
+        return count == null ? 0 : count;
+    }
+
+    /** 未过期的待审批申请按 start_date 所属年份计数，用于年度次数上限校验。 */
+    private long countPending(Long memberId, int year) {
+        Long count = freezeMapper.selectCount(new QueryWrapper<FreezeRequest>()
+                .eq("member_id", memberId)
+                .eq("status", "PENDING")
+                .ge("end_date", timeService.today())
                 .apply("YEAR(start_date) = {0}", year));
         return count == null ? 0 : count;
     }

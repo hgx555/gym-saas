@@ -417,32 +417,48 @@ public class AttendanceService {
     }
 
     /**
-     * 下课后宽限期内未确认的班次进入“待前台处理”。
-     * 不自动退款、不自动判学员未到，避免把“教练忘了确认”误判成教练/学员原因。
+     * 超时未确认：超过宽限期仍未结算的班次，按 REQ-F-016 由系统自动置学员 NO_SHOW。
+     *
+     * 宽限期（ATTENDANCE.REVIEW_GRACE_MINUTES，默认 120 分钟）内教练或前台仍可人工结算
+     * （到课/缺席/教练缺席整班退课时）；超过宽限期则自动判爽约，不退课时、不计提成。
      */
     @Scheduled(cron = "0 */10 * * * ?")
     public void markOverdueSessions() {
         int graceMinutes = configService.getInt("ATTENDANCE.REVIEW_GRACE_MINUTES", 120);
         LocalDateTime threshold = timeService.now().minusMinutes(graceMinutes);
         List<CoachSlot> overdue = slotMapper.selectList(new QueryWrapper<CoachSlot>()
-                .eq("attendance_status", "PENDING")
+                .in("attendance_status", "PENDING", "PENDING_REVIEW")
                 .lt("end_at", threshold)
                 .ne("status", "CLOSED")
                 .last("limit 200"));
         int changed = 0;
+        int autoNoShow = 0;
         for (CoachSlot slot : overdue) {
-            Long booked = bookingMapper.selectCount(new QueryWrapper<Booking>()
+            List<Booking> bookings = bookingMapper.selectList(new QueryWrapper<Booking>()
                     .eq("slot_id", slot.getId()).eq("status", "BOOKED"));
-            if (booked == null || booked == 0) {
+            if (bookings.isEmpty()) {
                 continue;
+            }
+            for (Booking booking : bookings) {
+                int rows = bookingMapper.update(null, new UpdateWrapper<Booking>()
+                        .eq("id", booking.getId())
+                        .eq("status", "BOOKED")
+                        .set("status", "NO_SHOW")
+                        .set("refunded", 0)
+                        .set("settled_at", timeService.now())
+                        .set("settle_note", "超时未确认，系统自动置爽约"));
+                autoNoShow += rows;
             }
             changed += slotMapper.update(null, new UpdateWrapper<CoachSlot>()
                     .eq("id", slot.getId())
-                    .eq("attendance_status", "PENDING")
-                    .set("attendance_status", "PENDING_REVIEW"));
+                    .in("attendance_status", "PENDING", "PENDING_REVIEW")
+                    .set("attendance_status", "SETTLED")
+                    .set("attendance_settled_at", timeService.now())
+                    .set("attendance_note", "超时未确认，系统自动置爽约")
+                    .set("status", "CLOSED"));
         }
-        if (changed > 0) {
-            log.info("超时未确认课程：{} 个班次置为待前台处理", changed);
+        if (changed > 0 || autoNoShow > 0) {
+            log.info("超时未确认课程：{} 个班次自动结算，{} 条预约自动置 NO_SHOW", changed, autoNoShow);
         }
     }
 

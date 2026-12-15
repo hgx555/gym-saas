@@ -51,6 +51,11 @@ public class LocalAttachmentStorage implements AttachmentStorage {
     }
 
     @Override
+    public byte[] readObject(String objectKey) {
+        return read(objectKey);
+    }
+
+    @Override
     public void delete(String objectKey) {
         try {
             Files.deleteIfExists(resolve(objectKey));

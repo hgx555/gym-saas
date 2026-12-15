@@ -1,6 +1,7 @@
 package com.gym.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.gym.client.CloudFunctionClient;
 import com.gym.common.BizException;
@@ -27,16 +28,21 @@ import org.springframework.stereotype.Service;
 /**
  * 每日提醒（UNIT-12，REQ-F-040/041，REQ-IF-002）。
  *
- * 链路：后端组装会员快照 → 云函数按确定性对象键生成提醒 → 后端按 cloud_key 落库。
- * 幂等三层：传 existingKeys 给函数 + 函数内 OBS 判存（可选）+ 数据库唯一键兜底。
+ * 每日主链路：FunctionGraph TIMER（08:00，event 无 members）→ 云函数读会员快照生成 →
+ * 写入 OBS 结果对象 → 后端 08:10 @Scheduled 读取结果落库。
+ * 店长手动触发仍走 run()：实时组装会员快照调同一云函数并按返回 keys 落库。
+ * 幂等：快照/事件传入 existingKeys + 数据库唯一键兜底；定时结果缺失或过期时回退 run() 实时计算。
  */
 @Service
 public class ReminderService {
 
     private static final Logger log = LoggerFactory.getLogger(ReminderService.class);
 
-    /** 会员快照对象键：手动触发时写入，定时触发器从这里读（ADR-08） */
+    /** 会员快照对象键：FunctionGraph 定时触发通过 SNAPSHOT_URL 读取；后端每次调用也会先写入最新快照 */
     static final String SNAPSHOT_KEY = "snapshots/latest.json";
+
+    /** FunctionGraph 定时触发通过 RESULT_URL 写入的提醒结果；后端 08:10 读取并落库 */
+    static final String TIMER_RESULT_KEY = "snapshots/reminder-result.json";
 
     private final BizReminderMapper reminderMapper;
     private final MemberMapper memberMapper;
@@ -67,18 +73,19 @@ public class ReminderService {
         LocalDate today = timeService.today();
 
         List<Map<String, Object>> members = buildMemberSnapshot();
-        List<String> existingKeys = todayKeys(today);
+        // 同一天重复触发不新增 + 连续未入场（INACTIVE_30）同一 idle 期只提醒一次
+        List<String> existingKeys = existingKeysFor(today, members);
 
-        // ADR-08：先把本次会员快照写到对象存储，定时触发器明天读同一份快照，
-        // 做到"手动触发"与"定时触发"同快照 + 同代码 => 结果一致。
-        writeSnapshot(today, members);
+        // 同时写一份会员快照到对象存储：FunctionGraph 定时触发（event 无 members）用 SNAPSHOT_URL 读取；
+        // 快照里带上 existingKeys，让定时路径也按同一规则跳过已生成的提醒。
+        writeSnapshot(today, members, existingKeys);
 
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("today", today.toString());
         event.put("members", members);
         event.put("existingKeys", existingKeys);
         event.put("traceId", TraceIdHolder.get());
-        // 标记为手动触发：云函数只在这种情况使用 event.members，定时触发则读 OBS 快照
+        // source 仅作标记；后端定时/手动两个入口都通过 event.members 传数据
         event.put("source", "MANUAL");
 
         JsonNode response = cloudClient.invokeReminder(event);
@@ -117,56 +124,146 @@ public class ReminderService {
     }
 
     /**
-     * 把手动触发时的会员快照写进对象存储（ADR-08）。
+     * 读取 FunctionGraph 定时触发写入的提醒结果并落库（每日主链路）。
      *
-     * 为什么需要：定时触发器在云上跑，**连不到本地 MySQL**，
-     * 它只能读 OBS 里的 snapshots/latest.json。写失败不影响本次手动触发，
-     * 但定时任务会拿不到数据（云函数会明确返回 warning）。
+     * 结果对象缺失、解析失败或不是当天时，回退 run() 实时调用云函数，保证当天提醒不丢。
      */
-    /**
-     * 每天 08:00 自动执行一次提醒（与店长手动触发走同一个 run()、同一个云函数）。
-     *
-     * 为什么后端也排一次：定时触发器只能调用云函数，函数够不着本地 MySQL，
-     * 光靠它生成的 keys 不会落库、页面就看不到；这里由后端在 08:00 调同一个函数并把结果落库，
-     * 保证“每日生成 + 页面可见 + 与手动结果一致”。
-     */
-    @org.springframework.scheduling.annotation.Scheduled(cron = "0 0 8 * * ?")
-    public void dailyRun() {
+    public Map<String, Object> syncTimerResult() {
+        LocalDate today = timeService.today();
+        Map<String, Object> result = readTimerResult();
+        String resultToday = result == null ? null : Objects.toString(result.get("today"), null);
+        if (result == null || !today.toString().equals(resultToday)) {
+            log.warn("未找到当日 FunctionGraph 定时结果（期望 {}，实际 {}），回退调用云函数实时计算", today, resultToday);
+            Map<String, Object> fallback = run(null);
+            fallback.put("source", "LIVE_FALLBACK");
+            return fallback;
+        }
+
+        List<Map<String, Object>> members = new ArrayList<>();
+        if (result.get("members") instanceof List<?> memberList) {
+            for (Object item : memberList) {
+                if (item instanceof Map<?, ?> raw) {
+                    Map<String, Object> member = new LinkedHashMap<>();
+                    raw.forEach((k, v) -> member.put(String.valueOf(k), v));
+                    members.add(member);
+                }
+            }
+        }
+        List<String> keys = new ArrayList<>();
+        if (result.get("keys") instanceof List<?> keyList) {
+            keyList.forEach(item -> keys.add(String.valueOf(item)));
+        }
+
+        int inserted = 0;
+        int duplicated = 0;
+        for (String key : keys) {
+            BizReminder reminder = toReminder(key, today, members);
+            if (reminder == null) {
+                continue;
+            }
+            try {
+                reminderMapper.insert(reminder);
+                inserted++;
+            } catch (DuplicateKeyException e) {
+                duplicated++;
+            }
+        }
+
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("today", today.toString());
+        summary.put("source", "FUNCTIONGRAPH_TIMER_RESULT");
+        summary.put("scannedMembers", result.get("scannedMembers"));
+        summary.put("created", result.get("created"));
+        summary.put("skipped", result.get("skipped"));
+        summary.put("inserted", inserted);
+        summary.put("duplicated", duplicated);
+        summary.put("keys", keys);
+        summary.put("cloudTraceId", result.get("traceId"));
+        return summary;
+    }
+
+    /** 每天 08:10 读取 FunctionGraph 定时结果落库（云函数定时任务在 08:00 执行）。 */
+    @org.springframework.scheduling.annotation.Scheduled(cron = "0 10 8 * * ?")
+    public void syncTimerResultScheduled() {
         try {
-            Map<String, Object> result = run(null);
-            log.info("每日自动提醒完成：{}", result);
+            log.info("FunctionGraph 定时提醒结果同步完成：{}", syncTimerResult());
         } catch (RuntimeException e) {
-            log.warn("每日自动提醒失败：{}", e.getMessage());
+            log.warn("FunctionGraph 定时提醒结果同步失败：{}", e.getMessage());
+        }
+    }
+
+    private Map<String, Object> readTimerResult() {
+        try {
+            byte[] bytes = storage.readObject(TIMER_RESULT_KEY);
+            if (bytes == null || bytes.length == 0) {
+                return null;
+            }
+            return objectMapper.readValue(bytes, new TypeReference<Map<String, Object>>() { });
+        } catch (Exception e) {
+            log.warn("读取 FunctionGraph 定时结果失败：{}", e.getMessage());
+            return null;
         }
     }
 
     /**
-     * 每日 00:05 刷新 OBS 快照（REQ-F-040 / 任务书第三节第 7 条）。
-     *
-     * 云函数的定时触发器不传 members，只能读 snapshots/latest.json；
-     * 没有这一步，“每日任务”读到的还是上一次手动触发写下的旧日期。
+     * 每日 00:05 刷新会员快照（供 FunctionGraph 定时触发读取，REQ-F-040）。
      */
     @org.springframework.scheduling.annotation.Scheduled(cron = "0 5 0 * * ?")
     public void refreshDailySnapshot() {
         try {
+            LocalDate today = timeService.today();
             List<Map<String, Object>> members = buildMemberSnapshot();
-            writeSnapshot(timeService.today(), members);
+            writeSnapshot(today, members, existingKeysFor(today, members));
         } catch (RuntimeException e) {
             log.warn("每日快照刷新失败：{}", e.getMessage());
         }
     }
 
-    private void writeSnapshot(LocalDate today, List<Map<String, Object>> members) {
+    /** 今天的已存在键 + 连续未入场同一 idle 期内已提醒过的 INACTIVE_30 键。 */
+    private List<String> existingKeysFor(LocalDate today, List<Map<String, Object>> members) {
+        List<String> keys = todayKeys(today);
+        keys.addAll(suppressInactiveKeys(today, members));
+        return keys;
+    }
+
+    /**
+     * 同一 idle 期（上次入场/入会之后）已经提醒过 INACTIVE_30 的会员：
+     * 预先把今天的 INACTIVE_30 键放入 existingKeys，让云函数跳过。
+     * 会员再次入场后 baseline 变新，下一轮可以重新提醒。
+     */
+    private List<String> suppressInactiveKeys(LocalDate today, List<Map<String, Object>> members) {
+        List<String> keys = new ArrayList<>();
+        for (Map<String, Object> m : members) {
+            String memberNo = Objects.toString(m.get("memberNo"), null);
+            String baseline = Objects.toString(m.get("lastCheckinDate"), null);
+            if (memberNo == null || baseline == null) {
+                continue;
+            }
+            Long already = reminderMapper.selectCount(new QueryWrapper<BizReminder>()
+                    .eq("biz_type", "INACTIVE_30")
+                    .eq("member_no", memberNo)
+                    .gt("remind_date", LocalDate.parse(baseline))
+                    .lt("remind_date", today));
+            if (already != null && already > 0) {
+                keys.add("reminders/" + today + "/" + memberNo + "/INACTIVE_30.json");
+            }
+        }
+        return keys;
+    }
+
+    private void writeSnapshot(LocalDate today, List<Map<String, Object>> members,
+                               List<String> existingKeys) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("today", today.toString());
         snapshot.put("members", members);
+        snapshot.put("existingKeys", existingKeys);
         snapshot.put("writtenAt", timeService.now().toString());
         try {
             byte[] bytes = objectMapper.writeValueAsBytes(snapshot);
             String key = storage.put(SNAPSHOT_KEY, bytes);
-            log.info("会员快照已写入 {}（{} 个会员），供定时触发器读取", key, members.size());
+            log.info("会员快照已写入 {}（{} 个会员，供定时触发读取）", key, members.size());
         } catch (Exception e) {
-            log.warn("会员快照写入失败（定时触发将拿不到数据）：{}", e.getMessage());
+            log.warn("会员快照写入失败（不影响提醒生成）：{}", e.getMessage());
         }
     }
 
@@ -214,7 +311,13 @@ public class ReminderService {
             item.put("memberNo", member.getMemberNo());
             item.put("expireDate", card == null || card.getExpireDate() == null
                     ? null : card.getExpireDate().toString());
-            item.put("lastCheckinDate", lastCheckin(member.getId()));
+            // 从未入场的会员没有 lastCheckinDate：以入会（注册）日期作为计数起点，
+            // 否则这类会员永远不会触发“连续 30 日未入场”提醒。
+            String lastCheckin = lastCheckin(member.getId());
+            if (lastCheckin == null && member.getCreatedAt() != null) {
+                lastCheckin = member.getCreatedAt().toLocalDate().toString();
+            }
+            item.put("lastCheckinDate", lastCheckin);
             snapshot.add(item);
         }
         return snapshot;

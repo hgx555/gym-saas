@@ -3,11 +3,21 @@
 -- 1 家门店、三种卡、初级与高级教练各 1 名、不少于 4 条私教课时
 -- 执行：mysql -uroot -p gym < db/seed.sql
 --
--- 注意：登录用户（sys_user）不在这里插，由 MOD-01 登录模块的初始化逻辑
---       用 BCrypt 生成密码后写入，避免在 SQL 里硬编码密码哈希。
+-- 演示账号：由本脚本显式创建（密码 123456 的 BCrypt 哈希固定写在下面）。
+--   · 新库/演示数据重置（demo_reset.sql 会清空 sys_user）后执行本脚本即可恢复 4 个演示账号；
+--   · 产品里的"账号注销"依然是不可逆的：注销后重启后端不会自动恢复，
+--     只有再次显式执行 demo_reset.sql + seed.sql 才会回到演示初始状态。
 -- ============================================================
 
 USE gym;
+
+-- ---------- 演示登录账号（id 固定 1~4；密码 123456）----------
+INSERT IGNORE INTO sys_user (id, username, password_hash, real_name, phone, role, status, deleted)
+VALUES
+  (1, 'manager',   '$2a$10$/GcN5koFCjq3r.sM2TzAnO6rpWnu50bJtiV3auSaX3qXWoPXbqYCK', '张店长', NULL, 'MANAGER',   1, 0),
+  (2, 'reception', '$2a$10$/GcN5koFCjq3r.sM2TzAnO6rpWnu50bJtiV3auSaX3qXWoPXbqYCK', '李前台', NULL, 'RECEPTION', 1, 0),
+  (3, 'coach',     '$2a$10$/GcN5koFCjq3r.sM2TzAnO6rpWnu50bJtiV3auSaX3qXWoPXbqYCK', '王教练', NULL, 'COACH',     1, 0),
+  (4, 'member',    '$2a$10$/GcN5koFCjq3r.sM2TzAnO6rpWnu50bJtiV3auSaX3qXWoPXbqYCK', '张三',   NULL, 'MEMBER',    1, 0);
 
 -- ---------- 门店 ----------
 INSERT INTO store (id, name, address, phone)
@@ -93,11 +103,12 @@ INSERT INTO sys_config (config_key, config_value, remark) VALUES
   ('COMMISSION.SALES_RATE',        '0.05',  '销售提成比例 5%'),
   ('COMMISSION.COEF.JUNIOR',       '1.0',   '初级教练课时费系数'),
   ('COMMISSION.COEF.SENIOR',       '1.2',   '高级教练课时费系数'),
+  ('CARD.VALUE_DISCOUNT',          '0.80',  '储值卡扣款折扣，办卡时快照进会员卡'),
   ('FREEZE.MAX_TIMES_PER_YEAR',    '3',     '每年最多冻结次数'),
   ('FREEZE.MIN_DAYS',              '1',     '单次冻结最少天数'),
   ('FREEZE.MAX_DAYS',              '30',    '单次冻结最多天数'),
   ('BOOKING.CANCEL_FREE_HOURS',    '2',     '开课前 N 小时取消可退课时'),
-  ('ATTENDANCE.REVIEW_GRACE_MINUTES', '120', '下课后 N 分钟未确认上课转前台处理'),
+  ('ATTENDANCE.REVIEW_GRACE_MINUTES', '120', '下课后 N 分钟未确认上课，由系统自动置爽约'),
   ('REMIND.DAYS_BEFORE',           '15,7',  '到期前提醒天数'),
   ('INACTIVE.DAYS',                '30',    '连续未入场提醒阈值'),
   ('BODYTEST.HEART_RATE_UPPER',    '100',   '心率上限，超过则给建议')

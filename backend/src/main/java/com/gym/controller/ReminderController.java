@@ -41,6 +41,13 @@ public class ReminderController {
         return R.ok(reminderService.run(operatorId));
     }
 
+    @Operation(summary = "同步 FunctionGraph 定时提醒结果（仅店长；幂等，结果缺失时回退实时计算）")
+    @PostMapping("/sync-timer")
+    @RequireRole({"MANAGER"})
+    public R<Map<String, Object>> syncTimer() {
+        return R.ok(reminderService.syncTimerResult());
+    }
+
     @Operation(summary = "提醒列表（会员只看本人，前台/店长看全部）")
     @GetMapping
     @RequireRole({"RECEPTION", "MANAGER", "MEMBER"})
