@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="时间面板"
-      description="全系统业务时间由后端 TimeService 统一提供；切到 mock 后，可约时段、取消判定、到期判断、提醒日期都会立即按固定时间计算。"
+      description="全系统业务时间统一由服务器提供；切换为模拟时间后，可约时段、取消判定、到期判断、提醒日期都会按固定时间计算。"
     >
       <template #actions>
         <el-tag :type="clock.mode === 'MOCK' ? 'warning' : 'success'">

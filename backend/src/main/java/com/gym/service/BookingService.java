@@ -38,6 +38,7 @@ public class BookingService {
     private final com.gym.mapper.CoachLeaveMapper coachLeaveMapper;
     private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
     private final MemberService memberService;
+    private final com.gym.mapper.CoachMapper coachMapper;
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
 
@@ -47,7 +48,8 @@ public class BookingService {
                           com.gym.mapper.FreezeRequestMapper freezeMapper,
                           com.gym.mapper.CoachLeaveMapper coachLeaveMapper,
                           com.gym.mapper.StoreClosureMapper storeClosureMapper,
-                          MemberService memberService) {
+                          MemberService memberService,
+                          com.gym.mapper.CoachMapper coachMapper) {
         this.bookingMapper = bookingMapper;
         this.slotMapper = slotMapper;
         this.creditService = creditService;
@@ -58,6 +60,7 @@ public class BookingService {
         this.coachLeaveMapper = coachLeaveMapper;
         this.storeClosureMapper = storeClosureMapper;
         this.memberService = memberService;
+        this.coachMapper = coachMapper;
     }
 
     @Transactional
@@ -113,6 +116,26 @@ public class BookingService {
                 .in("status", "BOOKED", "COMPLETED"));
         if (duplicated != null && duplicated > 0) {
             throw new BizException(40900, "你已预约该时段");
+        }
+        // 同一会员不能在同一时间段预约两个不同教练的时段（按时段起止时间判断重叠）
+        List<Booking> otherActive = bookingMapper.selectList(new QueryWrapper<Booking>()
+                .eq("member_id", memberId)
+                .in("status", "BOOKED", "COMPLETED")
+                .ne("slot_id", slotId));
+        if (!otherActive.isEmpty()) {
+            List<Long> otherSlotIds = new java.util.ArrayList<>();
+            for (Booking b : otherActive) {
+                if (b.getSlotId() != null) otherSlotIds.add(b.getSlotId());
+            }
+            if (!otherSlotIds.isEmpty()) {
+                for (CoachSlot other : slotMapper.selectBatchIds(otherSlotIds)) {
+                    if (other.getStartAt() != null && other.getEndAt() != null
+                            && other.getStartAt().isBefore(slot.getEndAt())
+                            && other.getEndAt().isAfter(slot.getStartAt())) {
+                        throw new BizException(40900, "该时间段已有预约，不能重复预约");
+                    }
+                }
+            }
         }
 
         if (creditService.balance(memberId) < 1) {
@@ -271,7 +294,23 @@ public class BookingService {
             qw.eq("coach_id", coachId);
         }
         qw.orderByDesc("id").last("limit 50");
-        return bookingMapper.selectList(qw);
+        List<Booking> list = bookingMapper.selectList(qw);
+        if (!list.isEmpty()) {
+            java.util.Set<Long> coachIds = new java.util.HashSet<>();
+            for (Booking b : list) {
+                if (b.getCoachId() != null) coachIds.add(b.getCoachId());
+            }
+            java.util.Map<Long, String> names = new java.util.HashMap<>();
+            if (!coachIds.isEmpty()) {
+                for (com.gym.entity.Coach c : coachMapper.selectBatchIds(coachIds)) {
+                    names.put(c.getId(), c.getName());
+                }
+            }
+            for (Booking b : list) {
+                b.setCoachName(names.getOrDefault(b.getCoachId(), "未知教练"));
+            }
+        }
+        return list;
     }
 
     private String nextBookingNo() {

@@ -1,6 +1,7 @@
 package com.gym.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
@@ -40,4 +41,8 @@ public class CoachSlot {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    /** 列表回显用（不落库） */
+    @TableField(exist = false)
+    private String coachName;
 }

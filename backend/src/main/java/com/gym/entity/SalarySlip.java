@@ -21,6 +21,8 @@ public class SalarySlip {
     private BigDecimal salesCommission;
     private BigDecimal teachingCommission;
     private BigDecimal deduction;
+    /** 最近一次扣款调整原因，教练端可见 */
+    private String deductionReason;
     private BigDecimal total;
     private String status;
     private Long lockedBy;

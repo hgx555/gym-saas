@@ -1,18 +1,32 @@
+import { ref } from 'vue'
+import { listCoachOptions } from '../api/coach'
+
 /**
- * 教练展示名映射。
- *
- * 后端 v1 的 CoachSlot / Booking / Commission 只返回 coachId，没有 coachName，
- * 也还没有 GET /api/coaches 列表接口。这里先按 db/seed.sql 的两名教练做展示映射：
- *   id=1 李教练 JUNIOR 80.00
- *   id=2 王教练 SENIOR 100.00
- *
- * 如果后面后端补了教练列表接口，只需要把这里换成接口数据。
+ * 教练选项缓存：从后端 /api/coaches/options 读取，支持店长新增的教练。
+ * 多个页面共用；首次调用加载，之后复用，可用 force=true 强制刷新。
  */
-export const COACH_OPTIONS = [
-  { id: 1, name: '李教练', level: 'JUNIOR' },
-  { id: 2, name: '王教练', level: 'SENIOR' }
-]
+export const coachOptions = ref([])
+let loading = null
+
+export async function loadCoachOptions(force = false) {
+  if (!force && coachOptions.value.length > 0) {
+    return coachOptions.value
+  }
+  if (!loading) {
+    loading = listCoachOptions()
+      .then((list) => {
+        coachOptions.value = Array.isArray(list) ? list : []
+        return coachOptions.value
+      })
+      .catch(() => coachOptions.value)
+      .finally(() => {
+        loading = null
+      })
+  }
+  return loading
+}
 
 export function coachName(coachId) {
-  return COACH_OPTIONS.find((c) => c.id === Number(coachId))?.name || `教练 #${coachId}`
+  return coachOptions.value.find((c) => Number(c.id) === Number(coachId))?.name
+    || '未知教练'
 }

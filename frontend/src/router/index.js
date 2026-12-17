@@ -137,6 +137,12 @@ const routes = [
         meta: { title: '预约课时', roles: ['MEMBER'] }
       },
       {
+        path: 'member/cards',
+        name: 'member-cards',
+        component: () => import('../views/member/MyCardsView.vue'),
+        meta: { title: '我的会员卡', roles: ['MEMBER'] }
+      },
+      {
         path: 'member/freeze',
         name: 'member-freeze',
         component: () => import('../views/member/FreezeView.vue'),
@@ -153,6 +159,12 @@ const routes = [
         name: 'manager-coaches',
         component: () => import('../views/manager/CoachManageView.vue'),
         meta: { title: '教练管理', roles: ['MANAGER'] }
+      },
+      {
+        path: 'manager/members',
+        name: 'manager-members',
+        component: () => import('../views/manager/MemberManageView.vue'),
+        meta: { title: '会员信息', roles: ['MANAGER'] }
       },
       {
         path: 'manager/dashboard',

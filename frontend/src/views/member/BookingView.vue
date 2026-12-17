@@ -23,14 +23,14 @@
             </div>
           </template>
 
-          <el-table :data="openSlots" size="small" stripe empty-text="暂无可约时段">
+          <el-table :data="openSlots" size="small" stripe empty-text="暂无可约时段" max-height="360">
             <el-table-column label="时间" width="180">
               <template #default="{ row }">
                 {{ formatDateTime(row.startAt) }}
               </template>
             </el-table-column>
-            <el-table-column label="教练" width="90">
-              <template #default="{ row }">{{ coachName(row.coachId) }}</template>
+            <el-table-column label="教练" width="110">
+              <template #default="{ row }">{{ row.coachName || coachName(row.coachId) }}</template>
             </el-table-column>
             <el-table-column label="状态" width="90">
               <template #default="{ row }">
@@ -59,10 +59,10 @@
         <el-card shadow="never">
           <template #header><b>我的预约</b></template>
 
-          <el-table :data="bookings" size="small" stripe empty-text="暂无预约">
+          <el-table :data="bookings" size="small" stripe empty-text="暂无预约" max-height="360">
             <el-table-column prop="bookingNo" label="预约号" width="95" />
-            <el-table-column label="教练" width="80">
-              <template #default="{ row }">{{ coachName(row.coachId) }}</template>
+            <el-table-column label="教练" width="110">
+              <template #default="{ row }">{{ row.coachName || coachName(row.coachId) }}</template>
             </el-table-column>
             <el-table-column label="开课时间" width="165">
               <template #default="{ row }">{{ formatDateTime(row.classStartAt) }}</template>
@@ -113,7 +113,7 @@ import {
   listCredits,
   listSlots
 } from '../../api/booking'
-import { coachName } from '../../utils/coaches'
+import { loadCoachOptions, coachName } from '../../utils/coaches'
 import {
   bookingStatusLabel,
   formatDateTime
@@ -154,7 +154,7 @@ async function loadAll() {
 async function bookSlot(slot) {
   try {
     await ElMessageBox.confirm(
-      `确定预约 ${formatDateTime(slot.startAt)} 的 ${coachName(slot.coachId)} 课程吗？预约成功将扣 1 课时。`,
+      `确定预约 ${formatDateTime(slot.startAt)} 的 ${slot.coachName || coachName(slot.coachId)} 课程吗？预约成功将扣 1 课时。`,
       '确认预约',
       { type: 'info', confirmButtonText: '预约', cancelButtonText: '取消' }
     )
@@ -189,7 +189,10 @@ async function cancel(row) {
   }
 }
 
-onMounted(loadAll)
+onMounted(() => {
+  loadCoachOptions(true)
+  loadAll()
+})
 </script>
 
 <style scoped>

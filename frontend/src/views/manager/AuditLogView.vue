@@ -41,7 +41,7 @@
         </el-table-column>
         <el-table-column label="操作人" width="140">
           <template #default="{ row }">
-            {{ row.actorId ? `#${row.actorId}` : '系统' }}（{{ roleLabel(row.actorRole) }}）
+            {{ row.actorId ? `用户 ${row.actorId}` : '系统' }}（{{ row.actorRole ? roleLabel(row.actorRole) : (row.actorId ? '历史账号' : '系统') }}）
           </template>
         </el-table-column>
         <el-table-column label="动作" width="150">
@@ -51,8 +51,12 @@
           <template #default="{ row }">{{ auditObjectTypeLabel(row.objectType) }}</template>
         </el-table-column>
         <el-table-column prop="objectId" label="对象 ID" width="100" />
-        <el-table-column prop="beforeJson" label="变更前（原始数据）" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="afterJson" label="变更后（原始数据）" min-width="180" show-overflow-tooltip />
+        <el-table-column label="变更前" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ auditDetailLabel(row.beforeJson) }}</template>
+        </el-table-column>
+        <el-table-column label="变更后" min-width="240" show-overflow-tooltip>
+          <template #default="{ row }">{{ auditDetailLabel(row.afterJson) }}</template>
+        </el-table-column>
         <el-table-column prop="traceId" label="请求追踪号" min-width="160" show-overflow-tooltip />
       </el-table>
     </el-card>
@@ -65,6 +69,7 @@ import PageHeader from '../../components/PageHeader.vue'
 import { listAuditLogs } from '../../api/audit'
 import {
   auditActionLabel,
+  auditDetailLabel,
   auditObjectTypeLabel,
   formatDateTime,
   roleLabel
@@ -77,14 +82,16 @@ const filters = reactive({
 })
 
 const actionOptions = [
-  'CARD_ISSUE', 'CHECKIN', 'CONFIG_UPDATE', 'CLOCK_SWITCH',
+  'MEMBER_CREATE', 'CARD_ISSUE', 'CHECKIN', 'CONFIG_UPDATE', 'CLOCK_SWITCH',
+  'SLOT_PUBLISH', 'SLOT_CANCEL', 'BOOKING_CREATE', 'BOOKING_CANCEL', 'COACH_LEVEL_UPDATE',
+  'BODYTEST_CREATE', 'BODYTEST_REVISE',
   'FREEZE_APPLY', 'FREEZE_APPROVE', 'FREEZE_REJECT', 'FREEZE_UNFREEZE', 'FREEZE_EXPIRE',
   'CARD_REFUND_APPROVE', 'CARD_REFUND_REJECT', 'CARD_REPORT_LOSS', 'CARD_REPLACE', 'CARD_RECHARGE',
   'COURSE_PURCHASE',
   'ATTENDANCE_SETTLED', 'ATTENDANCE_COACH_ABSENT', 'ATTENDANCE_FORCE_CANCEL', 'ACCOUNT_CANCEL',
   'SALARY_GENERATE', 'SALARY_LOCK', 'SALARY_DEDUCTION',
   'COACH_LEAVE_APPLY', 'COACH_LEAVE_APPROVE', 'COACH_LEAVE_REJECT',
-  'STORE_CLOSURE', 'STORE_CLOSURE_CANCEL'
+  'STORE_CLOSURE_PUBLISH', 'STORE_CLOSURE_CANCEL'
 ].map((value) => ({ value, label: auditActionLabel(value) }))
 
 const objectOptions = [

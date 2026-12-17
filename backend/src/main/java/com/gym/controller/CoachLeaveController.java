@@ -55,6 +55,13 @@ public class CoachLeaveController {
         return R.ok(leaveService.pending());
     }
 
+    @Operation(summary = "全部请假记录（店长，含已审批）")
+    @GetMapping("/history")
+    @RequireRole({"MANAGER"})
+    public R<List<Map<String, Object>>> history() {
+        return R.ok(leaveService.history());
+    }
+
     @Operation(summary = "批准请假：关闭时段、取消预约、退课时并通知会员")
     @PostMapping("/{id}/approve")
     @RequireRole({"MANAGER"})

@@ -41,6 +41,7 @@ mysql -uroot -p < db/schema.sql
 mysql -uroot -p gym < db/migration-v0.8-revenue.sql
 mysql -uroot -p gym < db/migration-v0.9-attendance.sql
 mysql -uroot -p gym < db/migration-v0.10-account-cancel.sql
+mysql -uroot -p gym < db/migration-v0.11-salary-deduction.sql
 mysql -uroot -p gym < db/seed.sql
 
 # 2) 启动后端（IDEA 里运行 GymApplication，或命令行）

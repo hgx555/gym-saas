@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="前台核销入场"
-      description="输入卡号，系统按卡类型扣次、扣款或不限次放行；重复提交由 Idempotency-Key 保证不重复扣减。"
+      description="输入卡号，系统按卡类型扣次、扣款或不限次放行；重复提交不会重复扣减。"
     >
       <template #actions>
         <el-tag type="info">演示卡号：MK0001（储值卡，扣 80.00）</el-tag>
@@ -99,8 +99,8 @@
             <el-table-column label="会员" width="100">
               <template #default="{ row }">{{ memberName(row.memberId) }}</template>
             </el-table-column>
-            <el-table-column label="卡 ID" width="90">
-              <template #default="{ row }">#{{ row.memberCardId }}</template>
+            <el-table-column label="卡号" width="110">
+              <template #default="{ row }">{{ row.cardNo || '—' }}</template>
             </el-table-column>
             <el-table-column label="类型" width="90">
               <template #default="{ row }">{{ consumeTypeLabel(row.consumeType) }}</template>
@@ -120,9 +120,6 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="table-tip">
-            后端 v1 的流水只返回会员/卡 id；如需显示卡号，可让 shxtts 在 records DTO 里补 cardNo。
-          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -157,7 +154,7 @@ function consumeTypeLabel(type) {
 }
 
 function memberName(id) {
-  return memberMap.value[id] || `#${id}`
+  return memberMap.value[id] || '未知会员'
 }
 
 /** 每次核销动作生成一个幂等键；真实后端用唯一索引兜底重复点击 */

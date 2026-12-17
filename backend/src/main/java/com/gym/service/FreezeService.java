@@ -287,24 +287,31 @@ public class FreezeService {
     }
 
     public List<FreezeRequest> pending() {
+        expireOverduePending();
+        return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
+                .eq("status", "PENDING").orderByAsc("id"));
+    }
+
+    /** 申请截止日期已过还没审批：自动置为 REJECTED，避免过期申请继续待审/审批成“未来冻结”。 */
+    private void expireOverduePending() {
         LocalDate today = timeService.today();
         List<FreezeRequest> list = freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
                 .eq("status", "PENDING").orderByAsc("id"));
-        // 申请截止日期已过还没审批：自动置为 REJECTED，避免店长把过期申请批准成“未来冻结”
         for (FreezeRequest record : list) {
             if (record.getEndDate() != null && record.getEndDate().isBefore(today)) {
-                freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
+                String reason = "申请已过期（截止日期 " + record.getEndDate() + "）";
+                int rows = freezeMapper.update(null, new UpdateWrapper<FreezeRequest>()
                         .eq("id", record.getId())
                         .eq("status", "PENDING")
                         .set("status", "REJECTED")
-                        .set("reject_reason", "申请已过期（截止日期 " + record.getEndDate() + "）")
+                        .set("reject_reason", reason)
                         .set("approved_at", timeService.now()));
-                auditService.record(null, "FREEZE_EXPIRE", "freeze_request", record.getId(),
-                        "endDate=" + record.getEndDate());
+                if (rows > 0) {
+                    auditService.record(null, "FREEZE_EXPIRE", "freeze_request", record.getId(),
+                            "endDate=" + record.getEndDate());
+                }
             }
         }
-        return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
-                .eq("status", "PENDING").orderByAsc("id"));
     }
 
     /** 已批准且尚未结束的冻结，供店长选择提前解冻。 */
@@ -316,11 +323,13 @@ public class FreezeService {
     }
 
     public List<FreezeRequest> historyByMember(Long memberId) {
+        expireOverduePending();
         return freezeMapper.selectList(new QueryWrapper<FreezeRequest>()
                 .eq("member_id", memberId).orderByDesc("id"));
     }
 
     public List<FreezeRequest> history(Long memberCardId, Long actorMemberId) {
+        expireOverduePending();
         if (actorMemberId != null) {
             MemberCard card = cardMapper.selectById(memberCardId);
             if (card != null && !actorMemberId.equals(card.getMemberId())) {

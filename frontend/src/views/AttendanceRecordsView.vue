@@ -213,10 +213,10 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '../components/PageHeader.vue'
 import {
   listAttendanceRecords,
-  listCoachOptions,
   listPendingAttendance,
   settleSlotAttendance
 } from '../api/attendance'
+import { listCoachOptions } from '../api/coach'
 import { searchMembers } from '../api/member'
 import { useUserStore } from '../stores/user'
 import {

@@ -56,6 +56,45 @@
       </el-table>
       <div class="hint">已自动退回课时，并给对应会员发送了站内通知。</div>
     </el-card>
+
+    <el-card shadow="never" class="mt">
+      <template #header>
+        <div class="card-header">
+          <b>请假记录（含已审批）</b>
+          <el-button link type="primary" @click="load">刷新</el-button>
+        </div>
+      </template>
+      <el-table :data="historyRows" size="small" stripe empty-text="暂无请假记录">
+        <el-table-column label="单号" width="80">
+          <template #default="{ row }">{{ row.leave.id }}</template>
+        </el-table-column>
+        <el-table-column label="教练" width="140">
+          <template #default="{ row }">{{ row.coachName }}（{{ row.coachNo }}）</template>
+        </el-table-column>
+        <el-table-column label="请假区间" min-width="190">
+          <template #default="{ row }">{{ row.leave.startDate }} ~ {{ row.leave.endDate }}</template>
+        </el-table-column>
+        <el-table-column label="原因" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.leave.reason || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="row.leave.status === 'APPROVED' ? 'success' : (row.leave.status === 'PENDING' ? 'warning' : 'danger')" size="small">
+              {{ leaveStatusLabel(row.leave.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="驳回原因" min-width="140" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.leave.rejectReason || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="申请时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.leave.appliedAt) }}</template>
+        </el-table-column>
+        <el-table-column label="审批时间" width="160">
+          <template #default="{ row }">{{ formatDateTime(row.leave.approvedAt) }}</template>
+        </el-table-column>
+      </el-table>
+    </el-card>
   </div>
 </template>
 
@@ -63,18 +102,25 @@
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
-import { approveLeave, listPendingLeaves, rejectLeave } from '../../api/leave'
-import { formatDateTime } from '../../utils/format'
+import { approveLeave, listLeaveHistory, listPendingLeaves, rejectLeave } from '../../api/leave'
+import { formatDateTime, leaveStatusLabel } from '../../utils/format'
 
 const rows = ref([])
+const historyRows = ref([])
 const lastResult = ref(null)
 const busy = ref(false)
 
 async function load() {
   try {
-    rows.value = (await listPendingLeaves()) || []
+    const [pending, history] = await Promise.all([
+      listPendingLeaves(),
+      listLeaveHistory()
+    ])
+    rows.value = pending || []
+    historyRows.value = history || []
   } catch (e) {
     rows.value = []
+    historyRows.value = []
   }
 }
 

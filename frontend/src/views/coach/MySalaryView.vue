@@ -5,6 +5,15 @@
     <el-input v-model="period" placeholder="2026-12" style="width: 120px; margin-bottom: 12px" />
     <el-button link type="primary" @click="load">查询</el-button>
 
+    <el-alert
+      v-if="deductionRows.length"
+      class="tip"
+      type="warning"
+      :closable="false"
+      show-icon
+      :title="`您有工资扣款：${deductionRows.map((r) => `${r.period} 扣款 ${money(r.deduction)} 元（${r.deductionReason || '未填写原因'}）`).join('；')}`"
+    />
+
     <el-card shadow="never">
       <el-table :data="rows" size="small" stripe empty-text="该期间暂无工资单">
         <el-table-column prop="period" label="期间" width="100" />
@@ -19,6 +28,9 @@
         </el-table-column>
         <el-table-column label="扣款" width="100" align="right">
           <template #default="{ row }">{{ money(row.deduction) }}</template>
+        </el-table-column>
+        <el-table-column label="扣款原因" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.deductionReason || '—' }}</template>
         </el-table-column>
         <el-table-column label="应发合计" width="120" align="right">
           <template #default="{ row }"><b>{{ money(row.total) }}</b></template>
@@ -36,12 +48,13 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import PageHeader from '../../components/PageHeader.vue'
 import { mySalary } from '../../api/salary'
 
 const period = ref('2026-12')
 const rows = ref([])
+const deductionRows = computed(() => rows.value.filter((r) => Number(r.deduction) > 0))
 
 function money(v) {
   return Number(v ?? 0).toFixed(2)
@@ -57,3 +70,9 @@ async function load() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.tip {
+  margin-bottom: 12px;
+}
+</style>

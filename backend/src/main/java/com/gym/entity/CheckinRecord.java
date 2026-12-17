@@ -1,6 +1,7 @@
 package com.gym.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import java.math.BigDecimal;
@@ -39,4 +40,8 @@ public class CheckinRecord {
     private String idempotencyKey;
 
     private LocalDateTime createdAt;
+
+    /** 列表回显用（不落库） */
+    @TableField(exist = false)
+    private String cardNo;
 }
