@@ -1,6 +1,6 @@
 <template>
   <div>
-    <PageHeader title="我的通知" description="门店停业等消息会在这里出现；点击“标记已读”清理未读。">
+    <PageHeader title="我的通知" description="门店停业、工资扣款等消息会在这里出现；点击“标记已读”清理未读。">
       <template #actions>
         <el-tag type="warning" v-if="unread > 0">未读 {{ unread }}</el-tag>
         <el-button link type="primary" @click="load">刷新</el-button>

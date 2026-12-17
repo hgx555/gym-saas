@@ -13,7 +13,7 @@
         :closable="false"
         show-icon
         title="当前为前端模拟数据模式"
-        description="四个演示账号密码均为 123456；连接真实后端后请使用真实账号登录。"
+        description="四个演示账号密码均为 123456；请使用对应角色账号登录。"
       />
 
       <el-form

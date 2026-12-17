@@ -93,6 +93,7 @@ public class SlotService {
         slot.setBooked(0);
         slot.setStatus("OPEN");
         slot.setAttendanceStatus("PENDING");
+        slot.setCoachName(coach.getName());
         slotMapper.insert(slot);
         return slot;
     }
@@ -122,6 +123,21 @@ public class SlotService {
         }
         qw.orderByAsc("start_at").last("limit 100");
         List<CoachSlot> list = slotMapper.selectList(qw);
+        if (!list.isEmpty()) {
+            java.util.Set<Long> coachIds = new java.util.HashSet<>();
+            for (CoachSlot slot : list) {
+                if (slot.getCoachId() != null) coachIds.add(slot.getCoachId());
+            }
+            java.util.Map<Long, String> coachNames = new java.util.HashMap<>();
+            if (!coachIds.isEmpty()) {
+                for (com.gym.entity.Coach coach : coachMapper.selectBatchIds(coachIds)) {
+                    coachNames.put(coach.getId(), coach.getName());
+                }
+            }
+            for (CoachSlot slot : list) {
+                slot.setCoachName(coachNames.getOrDefault(slot.getCoachId(), "未知教练"));
+            }
+        }
         LocalDateTime now = timeService.now();
         // 只影响接口展示，不落库：过去的 OPEN 时段显示为 EXPIRED，且不能预约
         for (CoachSlot slot : list) {

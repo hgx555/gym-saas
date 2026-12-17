@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="提醒中心"
-      description="到期前 15/7 天与连续 30 天未入场提醒；定时与手动触发共用同一后端入口，重复触发不新增。"
+      description="到期前 15/7 天与连续 30 天未入场提醒；定时与手动触发使用同一规则，重复触发不新增。"
     >
       <template #actions>
         <el-button

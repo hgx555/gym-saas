@@ -91,7 +91,7 @@ default-character-set=utf8mb4
 
 try {
     # ---------- 4. 依次执行 SQL ----------
-    $files = @("db\schema.sql", "db\migration-v0.8-revenue.sql", "db\migration-v0.9-attendance.sql", "db\migration-v0.10-account-cancel.sql", "db\seed.sql")
+    $files = @("db\schema.sql", "db\migration-v0.8-revenue.sql", "db\migration-v0.9-attendance.sql", "db\migration-v0.10-account-cancel.sql", "db\migration-v0.11-salary-deduction.sql", "db\seed.sql")
     if (-not $SkipFixtures) { $files += "db\demo_fixtures.sql" }
 
     foreach ($rel in $files) {

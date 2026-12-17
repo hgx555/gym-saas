@@ -3,13 +3,7 @@
     <PageHeader
       title="办卡"
       description="先搜索并选择会员，再选择卡种；卡种参数在办卡时快照进会员卡，后续改配置不影响老卡。"
-    >
-      <template #actions>
-        <el-button type="primary" plain @click="memberDialog.visible = true">
-          新建会员
-        </el-button>
-      </template>
-    </PageHeader>
+    ></PageHeader>
 
     <el-row :gutter="16">
       <el-col :xs="24" :md="14">
@@ -92,11 +86,11 @@
               </el-descriptions-item>
             </el-descriptions>
 
-            <!-- 可选：售卡教练。填了后端才会触发销售提成（V10） -->
+            <!-- 售卡教练（可选）：用于计算销售提成 -->
             <el-form-item label="售卡教练（可选，触发销售提成）">
               <el-select v-model="coachId" clearable placeholder="不指定则不计销售提成" class="full-width">
                 <el-option
-                  v-for="coach in COACH_OPTIONS"
+                  v-for="coach in coachOptions"
                   :key="coach.id"
                   :label="`${coach.name}（${coach.level === 'SENIOR' ? '高级' : '初级'}）`"
                   :value="coach.id"
@@ -139,7 +133,7 @@
         :closable="false"
         show-icon
         title="请先选择会员"
-        description="后端 GET /api/cards 对员工要求显式传 memberId，所以选中会员后再加载其会员卡。"
+        description="在上方搜索并选择会员后，这里会显示该会员的会员卡。"
       />
 
       <el-table v-else :data="cards" size="small" stripe empty-text="该会员暂无会员卡">
@@ -173,43 +167,17 @@
       </el-table>
     </el-card>
 
-    <!-- 新建会员 -->
-    <el-dialog v-model="memberDialog.visible" title="新建会员" width="460px">
-      <el-form label-position="top">
-        <el-form-item label="会员号" required>
-          <el-input v-model="memberDialog.form.memberNo" placeholder="如 M0002" />
-        </el-form-item>
-        <el-form-item label="姓名" required>
-          <el-input v-model="memberDialog.form.name" placeholder="请输入姓名" />
-        </el-form-item>
-        <el-form-item label="手机号">
-          <el-input v-model="memberDialog.form.phone" placeholder="请输入手机号" />
-        </el-form-item>
-        <el-form-item label="性别">
-          <el-select v-model="memberDialog.form.gender" clearable placeholder="可选" class="full-width">
-            <el-option label="男" value="男" />
-            <el-option label="女" value="女" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="memberDialog.visible = false">取消</el-button>
-        <el-button type="primary" :loading="memberDialog.saving" @click="saveMember">
-          保存
-        </el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { createCard, listCardTypes, listCards } from '../../api/card'
-import { createMember, searchMembers } from '../../api/member'
+import { searchMembers } from '../../api/member'
 import { onCardChanged } from '../../utils/events'
-import { COACH_OPTIONS } from '../../utils/coaches'
+import { coachOptions, loadCoachOptions } from '../../utils/coaches'
 import {
   cardCategoryLabel,
   cardStatusLabel,
@@ -226,23 +194,12 @@ const selectedCardTypeId = ref(null)
 const coachId = ref(null)
 const creating = ref(false)
 
-const memberDialog = reactive({
-  visible: false,
-  saving: false,
-  form: {
-    memberNo: '',
-    name: '',
-    phone: '',
-    gender: ''
-  }
-})
-
 const selectedCardType = computed(() =>
   cardTypes.value.find((type) => type.id === selectedCardTypeId.value)
 )
 
 function cardTypeName(cardTypeId) {
-  return cardTypes.value.find((t) => t.id === cardTypeId)?.name || `卡种 #${cardTypeId}`
+  return cardTypes.value.find((t) => t.id === cardTypeId)?.name || '未知卡种'
 }
 
 async function loadMembers() {
@@ -302,29 +259,11 @@ async function create() {
   }
 }
 
-async function saveMember() {
-  if (!memberDialog.form.memberNo || !memberDialog.form.name) {
-    ElMessage.warning('会员号和姓名为必填')
-    return
-  }
-
-  memberDialog.saving = true
-  try {
-    const member = await createMember(memberDialog.form)
-    ElMessage.success(`建档成功：${member.memberNo}`)
-    memberDialog.visible = false
-    memberDialog.form = { memberNo: '', name: '', phone: '', gender: '' }
-    await loadMembers()
-    selectMember(member)
-  } finally {
-    memberDialog.saving = false
-  }
-}
-
 let offCard = null
 onMounted(() => {
   loadMembers()
   loadCardTypes()
+  loadCoachOptions(true)
   offCard = onCardChanged(() => {
     if (selectedMember.value) loadCards()
   })

@@ -41,13 +41,15 @@ public class CheckinService {
     private final CardStatusService cardStatusService;
     private final com.gym.mapper.StoreClosureMapper storeClosureMapper;
     private final com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper;
+    private final com.gym.mapper.BizReminderMapper reminderMapper;
 
     public CheckinService(MemberCardMapper cardMapper, CheckinRecordMapper recordMapper,
                           MemberMapper memberMapper, FreezeRequestMapper freezeMapper,
                           TimeService timeService, AuditService auditService,
                           CardStatusService cardStatusService,
                           com.gym.mapper.StoreClosureMapper storeClosureMapper,
-                          com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper) {
+                          com.gym.mapper.BalanceLedgerMapper balanceLedgerMapper,
+                          com.gym.mapper.BizReminderMapper reminderMapper) {
         this.cardMapper = cardMapper;
         this.recordMapper = recordMapper;
         this.memberMapper = memberMapper;
@@ -57,6 +59,7 @@ public class CheckinService {
         this.cardStatusService = cardStatusService;
         this.storeClosureMapper = storeClosureMapper;
         this.balanceLedgerMapper = balanceLedgerMapper;
+        this.reminderMapper = reminderMapper;
     }
 
     @Transactional
@@ -200,17 +203,41 @@ public class CheckinService {
             }
             throw new BizException(40900, "重复提交，请重试");
         }
+        // 会员重新入场后，旧的“连续 30 日未入场”提醒自动标记为已处理（同一 idle 期结束）
+        reminderMapper.update(null, new UpdateWrapper<com.gym.entity.BizReminder>()
+                .eq("member_id", card.getMemberId())
+                .eq("biz_type", "INACTIVE_30")
+                .eq("handled", 0)
+                .set("handled", 1)
+                .set("handle_at", now));
         auditService.record(operatorId, "CHECKIN", "checkin_record", record.getId(),
                 "cardNo=" + card.getCardNo() + ",type=" + consumeType + ",amount=" + amount.toPlainString());
         return toResult(record, false);
     }
 
-    public List<CheckinRecord> records(Long memberId) {        QueryWrapper<CheckinRecord> qw = new QueryWrapper<>();
+    public List<CheckinRecord> records(Long memberId) {
+        QueryWrapper<CheckinRecord> qw = new QueryWrapper<>();
         if (memberId != null) {
             qw.eq("member_id", memberId);
         }
         qw.orderByDesc("id").last("limit 50");
-        return recordMapper.selectList(qw);
+        List<CheckinRecord> list = recordMapper.selectList(qw);
+        if (!list.isEmpty()) {
+            java.util.Set<Long> cardIds = new java.util.HashSet<>();
+            for (CheckinRecord r : list) {
+                if (r.getMemberCardId() != null) cardIds.add(r.getMemberCardId());
+            }
+            java.util.Map<Long, String> cardNos = new java.util.HashMap<>();
+            if (!cardIds.isEmpty()) {
+                for (MemberCard c : cardMapper.selectBatchIds(cardIds)) {
+                    cardNos.put(c.getId(), c.getCardNo());
+                }
+            }
+            for (CheckinRecord r : list) {
+                r.setCardNo(cardNos.getOrDefault(r.getMemberCardId(), "—"));
+            }
+        }
+        return list;
     }
 
     private CheckinResult toResult(CheckinRecord record, boolean duplicated) {

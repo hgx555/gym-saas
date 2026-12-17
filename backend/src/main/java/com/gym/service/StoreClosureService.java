@@ -175,7 +175,7 @@ public class StoreClosureService {
                 + (reason == null || reason.isBlank() ? "" : "（" + reason + "）")
                 + "。停业期间暂停营业与预约，已预约课程已取消并退回课时。";
         int notifiedMembers = 0;
-        for (Member member : memberMapper.selectList(new QueryWrapper<Member>())) {
+        for (Member member : memberMapper.selectList(new QueryWrapper<Member>().isNull("cancelled_at"))) {
             MemberNotice notice = new MemberNotice();
             notice.setMemberId(member.getId());
             notice.setType("STORE_CLOSURE");

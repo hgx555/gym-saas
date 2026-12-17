@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="提成与工资预览"
-      description="金额只来自华为云函数计算结果，页面只读、不可编辑；每笔提成保留云端计算流水号作为来源凭证。"
+      description="金额只来自华为云函数计算结果，页面只读、不可编辑；每笔提成保留云端计算流水号作为来源凭证。导出 CSV 仅包含上课提成（任务书 V9），完整提成见工资结算。"
     >
       <template #actions>
         <el-tag type="success">只读 · 云端计算</el-tag>
@@ -14,7 +14,7 @@
         <el-form-item v-if="isManager" label="教练">
           <el-select v-model="coachId" style="width: 160px" @change="loadPreview">
             <el-option
-              v-for="coach in COACH_OPTIONS"
+              v-for="coach in coachOptions"
               :key="coach.id"
               :label="`${coach.name}（${coach.level === 'SENIOR' ? '高级' : '初级'}）`"
               :value="coach.id"
@@ -34,7 +34,7 @@
         <el-form-item>
           <el-button type="primary" @click="loadPreview">查询</el-button>
           <el-button v-if="isManager" :loading="exporting" @click="exportCsv">
-            导出 CSV
+            导出上课提成 CSV
           </el-button>
         </el-form-item>
       </el-form>
@@ -120,7 +120,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
 import { exportCommission, previewCommission } from '../../api/commission'
 import { useUserStore } from '../../stores/user'
-import { COACH_OPTIONS, coachName } from '../../utils/coaches'
+import { coachOptions, loadCoachOptions, coachName } from '../../utils/coaches'
 import {
   commissionTypeLabel,
   formatDateTime,
@@ -196,7 +196,10 @@ async function exportCsv() {
   }
 }
 
-onMounted(loadPreview)
+onMounted(async () => {
+  await loadCoachOptions(true)
+  await loadPreview()
+})
 </script>
 
 <style scoped>

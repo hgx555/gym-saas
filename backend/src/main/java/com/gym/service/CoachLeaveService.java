@@ -127,6 +127,22 @@ public class CoachLeaveService {
         return list;
     }
 
+    /** 店长查看全部请假记录（含已批准/已驳回/注销自动驳回）。 */
+    public List<Map<String, Object>> history() {
+        List<CoachLeave> rows = leaveMapper.selectList(new QueryWrapper<CoachLeave>()
+                .orderByDesc("id").last("limit 200"));
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (CoachLeave row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("leave", row);
+            Coach coach = coachMapper.selectById(row.getCoachId());
+            item.put("coachName", coach == null ? "-" : coach.getName());
+            item.put("coachNo", coach == null ? "-" : coach.getCoachNo());
+            list.add(item);
+        }
+        return list;
+    }
+
     public List<CoachLeave> byCoach(Long coachId) {
         return leaveMapper.selectList(new QueryWrapper<CoachLeave>()
                 .eq("coach_id", coachId).orderByDesc("id"));

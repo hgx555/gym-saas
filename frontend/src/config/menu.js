@@ -42,6 +42,7 @@ export const MENU_GROUPS = [
     roles: ['MEMBER'],
     items: [
       { path: '/member/bookings', title: '预约课时', roles: ['MEMBER'] },
+      { path: '/member/cards', title: '我的会员卡', roles: ['MEMBER'] },
       { path: '/attendance', title: '我的上课记录', roles: ['MEMBER'] },
       { path: '/member/freeze', title: '会籍冻结', roles: ['MEMBER'] },
       { path: '/member/notices', title: '我的通知', roles: ['MEMBER'] },
@@ -58,6 +59,7 @@ export const MENU_GROUPS = [
       { path: '/sales', title: '营业记录', roles: ['MANAGER'] },
       { path: '/attendance', title: '上课记录', roles: ['MANAGER'] },
       { path: '/manager/coaches', title: '教练管理', roles: ['MANAGER'] },
+      { path: '/manager/members', title: '会员信息', roles: ['MANAGER'] },
       { path: '/manager/freeze-audit', title: '冻结审批', roles: ['MANAGER'] },
       { path: '/manager/leave-audit', title: '请假审批', roles: ['MANAGER'] },
       { path: '/manager/store-closure', title: '停业公告', roles: ['MANAGER'] },

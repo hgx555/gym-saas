@@ -10,14 +10,14 @@
       type="error"
       :closable="false"
       show-icon
-      title="后端没有连上"
+      title="服务暂时无法连接"
       description="请确认 backend 已在 8080 端口启动（IDEA 运行 GymApplication 或 mvn spring-boot:run）"
     />
 
     <el-descriptions v-else-if="health" :column="2" border>
-      <el-descriptions-item label="后端状态">{{ health.status === 'UP' ? '正常' : health.status }}</el-descriptions-item>
+      <el-descriptions-item label="服务状态">{{ health.status === 'UP' ? '正常' : health.status }}</el-descriptions-item>
       <el-descriptions-item label="服务名">{{ health.app }}</el-descriptions-item>
-      <el-descriptions-item label="后端当前时间">
+      <el-descriptions-item label="服务器当前时间">
         {{ health.serverTime }}
         <el-tag v-if="health.clockMode === 'MOCK'" type="warning" size="small">模拟时间</el-tag>
       </el-descriptions-item>

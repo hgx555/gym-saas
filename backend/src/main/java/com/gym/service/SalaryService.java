@@ -5,9 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.gym.common.BizException;
 import com.gym.config.TimeService;
 import com.gym.entity.Coach;
+import com.gym.entity.CoachNotice;
 import com.gym.entity.Commission;
 import com.gym.entity.SalarySlip;
 import com.gym.mapper.CoachMapper;
+import com.gym.mapper.CoachNoticeMapper;
 import com.gym.mapper.CommissionMapper;
 import com.gym.mapper.SalarySlipMapper;
 import java.math.BigDecimal;
@@ -36,15 +38,17 @@ public class SalaryService {
     private final SalarySlipMapper slipMapper;
     private final CommissionMapper commissionMapper;
     private final CoachMapper coachMapper;
+    private final CoachNoticeMapper coachNoticeMapper;
     private final AuditService auditService;
     private final TimeService timeService;
 
     public SalaryService(SalarySlipMapper slipMapper, CommissionMapper commissionMapper,
-                         CoachMapper coachMapper, AuditService auditService,
-                         TimeService timeService) {
+                         CoachMapper coachMapper, CoachNoticeMapper coachNoticeMapper,
+                         AuditService auditService, TimeService timeService) {
         this.slipMapper = slipMapper;
         this.commissionMapper = commissionMapper;
         this.coachMapper = coachMapper;
+        this.coachNoticeMapper = coachNoticeMapper;
         this.auditService = auditService;
         this.timeService = timeService;
     }
@@ -162,16 +166,36 @@ public class SalaryService {
             throw new BizException(40900, "工资单已锁定，不能调整扣款");
         }
         BigDecimal deduction = amount.setScale(2, RoundingMode.HALF_UP);
+        String reasonText = reason == null || reason.isBlank() ? "店长调整" : reason.trim();
+        if (reasonText.length() > 200) {
+            reasonText = reasonText.substring(0, 200);
+        }
         BigDecimal total = slip.getSalesCommission().add(slip.getTeachingCommission())
                 .subtract(deduction).setScale(2, RoundingMode.HALF_UP);
-        slipMapper.update(null, new UpdateWrapper<SalarySlip>()
+        int rows = slipMapper.update(null, new UpdateWrapper<SalarySlip>()
                 .eq("id", slipId).eq("status", "DRAFT")
                 .set("deduction", deduction)
+                .set("deduction_reason", reasonText)
                 .set("total", total));
+        if (rows == 0) {
+            throw new BizException(40900, "工资单已锁定或状态已变化，请刷新后重试");
+        }
+        // 给教练发站内提醒，教练可在“我的通知”和“我的工资单”看到扣款及原因
+        CoachNotice notice = new CoachNotice();
+        notice.setCoachId(slip.getCoachId());
+        notice.setType("SALARY_DEDUCTION");
+        notice.setTitle("工资扣款提醒");
+        notice.setContent("您的 " + slip.getPeriod() + " 工资单扣款调整为 "
+                + deduction.toPlainString() + " 元，原因：" + reasonText
+                + "；当前应发合计 " + total.toPlainString() + " 元。");
+        notice.setRelatedId(slipId);
+        notice.setIsRead(0);
+        notice.setCreatedAt(timeService.now());
+        coachNoticeMapper.insert(notice);
         auditService.record(operatorId, "SALARY_DEDUCTION", "salary_slip", slipId,
                 "period=" + slip.getPeriod() + ",coachId=" + slip.getCoachId()
                         + ",deduction=" + deduction.toPlainString()
-                        + ",reason=" + (reason == null ? "" : reason));
+                        + ",reason=" + reasonText);
         return slipMapper.selectById(slipId);
     }
 
@@ -196,7 +220,7 @@ public class SalaryService {
     public String exportCsv(String period) {
         String p = normalize(period);
         StringBuilder csv = new StringBuilder();
-        csv.append("教练工号,教练姓名,期间,销售基数,销售提成,上课提成,扣款,提成合计,状态\n");
+        csv.append("教练工号,教练姓名,期间,销售基数,销售提成,上课提成,扣款,扣款原因,提成合计,状态\n");
         BigDecimal total = BigDecimal.ZERO;
         for (Map<String, Object> item : list(p)) {
             SalarySlip slip = (SalarySlip) item.get("slip");
@@ -207,11 +231,12 @@ public class SalaryService {
                     .append(money(slip.getSalesCommission())).append(',')
                     .append(money(slip.getTeachingCommission())).append(',')
                     .append(money(slip.getDeduction())).append(',')
+                    .append(csv(slip.getDeductionReason())).append(',')
                     .append(money(slip.getTotal())).append(',')
                     .append("LOCKED".equals(slip.getStatus()) ? "已锁定" : "草稿").append('\n');
             total = total.add(slip.getTotal() == null ? BigDecimal.ZERO : slip.getTotal());
         }
-        csv.append("合计,,,,,,,").append(total.setScale(2, RoundingMode.HALF_UP).toPlainString()).append(",\n");
+        csv.append("合计,,,,,,,,").append(total.setScale(2, RoundingMode.HALF_UP).toPlainString()).append(",\n");
         return csv.toString();
     }
 
@@ -227,5 +252,15 @@ public class SalaryService {
 
     private String money(BigDecimal value) {
         return (value == null ? BigDecimal.ZERO : value).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /** CSV 字段转义：含逗号/引号/换行时加引号。 */
+    private String csv(String value) {
+        if (value == null) return "";
+        String v = value.replace("\"", "\"\"");
+        if (v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r")) {
+            return "\"" + v + "\"";
+        }
+        return v;
     }
 }

@@ -61,7 +61,7 @@
             :closable="false"
             show-icon
             title="当前账号未绑定教练档案"
-            description="后端 /auth/me 已返回 coachId；如果为空，请让店长在 coach.user_id 中绑定后再试。"
+            description="请联系店长检查教练账号绑定后再试。"
           />
         </el-card>
       </el-col>
@@ -75,7 +75,7 @@
             </div>
           </template>
 
-          <el-table :data="slots" size="small" stripe empty-text="还没有发布时段">
+          <el-table :data="slots" size="small" stripe empty-text="还没有发布时段" max-height="360">
             <el-table-column label="开始" width="165">
               <template #default="{ row }">{{ formatDateTime(row.startAt) }}</template>
             </el-table-column>
@@ -115,7 +115,7 @@
             </div>
           </template>
 
-          <el-table :data="bookings" size="small" stripe empty-text="还没有会员预约">
+          <el-table :data="bookings" size="small" stripe empty-text="还没有会员预约" max-height="360">
             <el-table-column prop="bookingNo" label="预约号" width="95" />
             <el-table-column label="会员" width="110">
               <template #default="{ row }">{{ memberName(row.memberId) }}</template>
@@ -361,7 +361,7 @@ function slotStatusType(status) {
 }
 
 function memberName(id) {
-  return memberMap.value[id] || `#${id}`
+  return memberMap.value[id] || '未知会员'
 }
 
 function toDateStr(date) {

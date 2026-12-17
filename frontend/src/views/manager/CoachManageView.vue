@@ -2,7 +2,7 @@
   <div>
     <PageHeader
       title="教练管理"
-      description="教练账号由店长创建，初始密码统一为 123456。创建后教练可直接登录并维护自己的可约时段。"
+      description="教练账号由店长创建，初始密码统一为 123456；店长可在此调整教练等级（初级/高级），等级会影响之后产生的上课提成系数。"
     >
       <template #actions>
         <el-button type="primary" @click="dialogVisible = true">添加教练</el-button>
@@ -25,6 +25,11 @@
         </el-table-column>
         <el-table-column prop="phone" label="手机号" min-width="130" />
         <el-table-column prop="username" label="登录用户名" min-width="140" />
+        <el-table-column label="操作" width="130" fixed="right">
+          <template #default="{ row }">
+            <el-button size="small" plain type="primary" @click="openLevel(row)">调整等级</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </el-card>
 
@@ -61,6 +66,34 @@
         <el-button type="primary" :loading="saving" @click="save">创建教练账号</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="levelDialog.visible" title="调整教练等级" width="420px" :close-on-click-modal="false">
+      <el-alert
+        v-if="levelDialog.coach"
+        type="info"
+        :closable="false"
+        show-icon
+        :title="`${levelDialog.coach.name}（${levelDialog.coach.coachNo}）当前等级：${levelDialog.coach.level === 'SENIOR' ? '高级' : '初级'}`"
+      />
+      <el-form label-position="top" class="level-form">
+        <el-form-item label="调整为">
+          <el-radio-group v-model="levelDialog.level">
+            <el-radio label="JUNIOR">初级（系数 1.0）</el-radio>
+            <el-radio label="SENIOR">高级（系数 1.2）</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-alert
+          type="warning"
+          :closable="false"
+          show-icon
+          title="历史提成不变，新等级从之后产生的上课提成开始生效。"
+        />
+      </el-form>
+      <template #footer>
+        <el-button @click="levelDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="levelDialog.saving" @click="saveLevel">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -68,12 +101,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import PageHeader from '../../components/PageHeader.vue'
-import { createCoach, listCoaches } from '../../api/coach'
+import { createCoach, listCoaches, updateCoachLevel } from '../../api/coach'
 import { formatMoney } from '../../utils/format'
 
 const coaches = ref([])
 const dialogVisible = ref(false)
 const saving = ref(false)
+const levelDialog = reactive({ visible: false, saving: false, coach: null, level: 'JUNIOR' })
 const formRef = ref(null)
 
 const form = reactive({
@@ -124,11 +158,33 @@ async function save() {
   }
 }
 
+function openLevel(row) {
+  levelDialog.coach = row
+  levelDialog.level = row.level === 'SENIOR' ? 'SENIOR' : 'JUNIOR'
+  levelDialog.visible = true
+}
+
+async function saveLevel() {
+  if (!levelDialog.coach) return
+  levelDialog.saving = true
+  try {
+    await updateCoachLevel(levelDialog.coach.id, levelDialog.level)
+    ElMessage.success(`已将 ${levelDialog.coach.name} 调整为${levelDialog.level === 'SENIOR' ? '高级' : '初级'}教练`)
+    levelDialog.visible = false
+    await load()
+  } finally {
+    levelDialog.saving = false
+  }
+}
+
 onMounted(load)
 </script>
 
 <style scoped>
 .full-width {
   width: 100%;
+}
+.level-form {
+  margin-top: 16px;
 }
 </style>

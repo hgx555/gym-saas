@@ -279,7 +279,30 @@ public class ReminderService {
             qw.eq("member_id", memberId);
         }
         qw.orderByDesc("remind_date").orderByDesc("id").last("limit 100");
-        return reminderMapper.selectList(qw);
+        List<BizReminder> rows = reminderMapper.selectList(qw);
+        if (rows.isEmpty()) {
+            return rows;
+        }
+        // 已注销会员不再产生/展示提醒；历史提醒保留但不进入前台/店长列表
+        java.util.Set<Long> memberIds = new java.util.HashSet<>();
+        for (BizReminder row : rows) {
+            if (row.getMemberId() != null) memberIds.add(row.getMemberId());
+        }
+        if (memberIds.isEmpty()) {
+            return rows;
+        }
+        java.util.Map<Long, Member> memberMap = new java.util.HashMap<>();
+        for (Member m : memberMapper.selectBatchIds(memberIds)) {
+            memberMap.put(m.getId(), m);
+        }
+        List<BizReminder> visible = new ArrayList<>();
+        for (BizReminder row : rows) {
+            Member m = memberMap.get(row.getMemberId());
+            if (m != null && m.getCancelledAt() == null) {
+                visible.add(row);
+            }
+        }
+        return visible;
     }
 
     /** 标记已处理（不删除，保留审计）。 */
@@ -299,7 +322,7 @@ public class ReminderService {
     }
 
     /** 组装会员快照：最早到期的有效卡（续费提醒看"最近要续的那张"）+ 最后一次入场日期。 */    private List<Map<String, Object>> buildMemberSnapshot() {
-        List<Member> members = memberMapper.selectList(new QueryWrapper<Member>());
+        List<Member> members = memberMapper.selectList(new QueryWrapper<Member>().isNull("cancelled_at"));
         List<Map<String, Object>> snapshot = new ArrayList<>();
         for (Member member : members) {
             MemberCard card = cardMapper.selectOne(new QueryWrapper<MemberCard>()

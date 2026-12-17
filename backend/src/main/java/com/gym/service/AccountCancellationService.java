@@ -20,6 +20,7 @@ import com.gym.entity.MemberNotice;
 import com.gym.entity.SysUser;
 import com.gym.mapper.AssessmentAttachmentMapper;
 import com.gym.mapper.BalanceLedgerMapper;
+import com.gym.mapper.BizReminderMapper;
 import com.gym.mapper.BookingMapper;
 import com.gym.mapper.CardRefundMapper;
 import com.gym.mapper.CoachLeaveMapper;
@@ -70,6 +71,7 @@ public class AccountCancellationService {
     private final FitnessAssessmentMapper assessmentMapper;
     private final AssessmentAttachmentMapper attachmentMapper;
     private final MemberNoticeMapper memberNoticeMapper;
+    private final BizReminderMapper reminderMapper;
     private final CoachNoticeMapper coachNoticeMapper;
     private final CoachLeaveMapper coachLeaveMapper;
     private final CreditService creditService;
@@ -88,6 +90,7 @@ public class AccountCancellationService {
                                       FitnessAssessmentMapper assessmentMapper,
                                       AssessmentAttachmentMapper attachmentMapper,
                                       MemberNoticeMapper memberNoticeMapper,
+                                      BizReminderMapper reminderMapper,
                                       CoachNoticeMapper coachNoticeMapper,
                                       CoachLeaveMapper coachLeaveMapper,
                                       CreditService creditService,
@@ -108,6 +111,7 @@ public class AccountCancellationService {
         this.assessmentMapper = assessmentMapper;
         this.attachmentMapper = attachmentMapper;
         this.memberNoticeMapper = memberNoticeMapper;
+        this.reminderMapper = reminderMapper;
         this.coachNoticeMapper = coachNoticeMapper;
         this.coachLeaveMapper = coachLeaveMapper;
         this.creditService = creditService;
@@ -285,8 +289,10 @@ public class AccountCancellationService {
         // 5) 体测档案与附件属于个人健康数据：删除（OBS/本地文件 best-effort）
         int deletedAssessments = deleteMemberAssessments(member.getId());
 
-        // 6) 删除站内通知
+        // 6) 删除站内通知与业务提醒
         memberNoticeMapper.delete(new QueryWrapper<MemberNotice>().eq("member_id", member.getId()));
+        reminderMapper.delete(new QueryWrapper<com.gym.entity.BizReminder>()
+                .eq("member_id", member.getId()));
 
         // 7) 会员档案匿名化：保留 member_id 给历史财务/上课记录关联
         memberMapper.update(null, new UpdateWrapper<Member>()

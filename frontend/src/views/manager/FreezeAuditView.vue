@@ -130,7 +130,7 @@ async function reject(row) {
 async function doUnfreeze(row) {
   try {
     await ElMessageBox.confirm(
-      `确定提前解冻冻结单 #${row.id}（${row.startDate} ~ ${row.endDate}）吗？只按实际冻结天数顺延到期日。`,
+      `确定提前解冻冻结单 ${row.id}（${row.startDate} ~ ${row.endDate}）吗？只按实际冻结天数顺延到期日。`,
       '提前解冻',
       { type: 'warning', confirmButtonText: '解冻', cancelButtonText: '取消' }
     )

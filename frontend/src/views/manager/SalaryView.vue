@@ -30,6 +30,9 @@
         <el-table-column label="扣款" width="100" align="right">
           <template #default="{ row }">{{ money(row.slip.deduction) }}</template>
         </el-table-column>
+        <el-table-column label="扣款原因" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.slip.deductionReason || '—' }}</template>
+        </el-table-column>
         <el-table-column label="提成合计" width="120" align="right">
           <template #default="{ row }"><b>{{ money(row.slip.total) }}</b></template>
         </el-table-column>

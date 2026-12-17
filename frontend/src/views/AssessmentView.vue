@@ -158,7 +158,7 @@
         :closable="false"
         show-icon
         title="模拟数据说明"
-        description="当前链接是前端演示用的示例；真实链接由后端调用 OBS SDK 生成，300 秒后失效。"
+        description="附件链接有效期为 300 秒，过期后请重新打开。"
       />
     </el-dialog>
 
@@ -223,7 +223,7 @@ const history = reactive({
 })
 
 function memberName(id) {
-  return memberMap.value[id] || `#${id}`
+  return memberMap.value[id] || '未知会员'
 }
 
 function onFileChange(file) {

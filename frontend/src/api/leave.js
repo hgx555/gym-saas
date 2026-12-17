@@ -27,3 +27,8 @@ export function rejectLeave(id, reason) {
 export function listLeaves(coachId) {
   return request.get('/coach-leaves', { params: { coachId } })
 }
+
+/** 店长查看全部请假记录（含已批准/已驳回） */
+export function listLeaveHistory() {
+  return request.get('/coach-leaves/history')
+}

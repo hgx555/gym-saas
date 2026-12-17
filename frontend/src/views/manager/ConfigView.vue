@@ -24,9 +24,9 @@
               <el-input-number v-model="form.seniorCoefficient" :min="0.1" :max="5" :step="0.1" :precision="1" />
             </el-form-item>
 
-            <el-form-item label="储值卡折扣（CARD.VALUE_DISCOUNT）">
+            <el-form-item label="储值卡消费折扣（CARD.VALUE_DISCOUNT）">
               <el-input-number v-model="form.valueDiscount" :min="0.01" :max="1" :step="0.01" :precision="2" />
-              <span class="hint">仅影响之后新办的储值卡；已办卡按办卡时的快照不变</span>
+              <span class="hint">仅影响之后新办的储值卡每次核销扣款（标价×折扣），不改变办卡售价/储值余额；已办卡按办卡时快照不变</span>
             </el-form-item>
 
             <el-form-item label="体测心率上限（hr_limit）">

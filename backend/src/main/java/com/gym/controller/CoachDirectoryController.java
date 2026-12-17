@@ -15,11 +15,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 教练下拉选项（前台筛选上课记录用，不包含账号敏感信息）。 */
+/** 教练下拉选项（会员预约/前台筛选/提成展示用，不包含账号敏感信息）。 */
 @Tag(name = "35-教练选项")
 @RestController
 @RequestMapping("/api/coaches")
-@RequireRole({"RECEPTION", "MANAGER", "COACH"})
+@RequireRole({"MEMBER", "RECEPTION", "MANAGER", "COACH"})
 public class CoachDirectoryController {
 
     private final CoachMapper coachMapper;

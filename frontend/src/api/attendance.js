@@ -23,8 +23,3 @@ export function getSlotAttendance(slotId) {
 export function settleSlotAttendance(slotId, data) {
   return request.post(`/attendance/slots/${slotId}/settle`, data)
 }
-
-/** 前台筛选上课记录用的教练下拉 */
-export function listCoachOptions() {
-  return request.get('/coaches/options')
-}
